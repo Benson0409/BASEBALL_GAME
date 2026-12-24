@@ -1,0 +1,1194 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { BASES, FENCE_H, MOUND, fenceDist } from '../engine/field.js';
+
+export const STADIUM_THEMES = [
+  { id: 'classic', name: '紅磚球場' },
+  { id: 'dome', name: '城市巨蛋' },
+  { id: 'night', name: '港灣夜戰' },
+];
+
+const THEMES = {
+  classic: {
+    name: '紅磚球場', grass: 0x77a94a, clay: 0xba704b, track: 0xaa5b46,
+    apron: 0xafa48c, wall: 0x205a4b, trim: 0xf1dbaf, facade: 0xa95140,
+    steps: 0xb6a299, seats: [0x37665e, 0x50796c, 0x447268, 0xa55745],
+    sky: '#509ed8', horizon: '#d1ecf2', fog: 0xc4dce3, fogNear: 168, fogFar: 380,
+    sunlight: 0xffebcb, sunPower: 2.05, ambient: 0xcfe9ff, ambientPower: 1.5,
+  },
+  dome: {
+    name: '城市巨蛋', grass: 0x76ac64, clay: 0xbf8061, track: 0x9e6357,
+    apron: 0x8d9ca5, wall: 0x284e68, trim: 0xd8efed, facade: 0x4d7184,
+    steps: 0xa4b7bb, seats: [0x376b83, 0x41848e, 0x4b7695, 0x567b8d],
+    sky: '#7896ab', horizon: '#b5d2d9', fog: 0xabc2ca, fogNear: 195, fogFar: 310,
+    sunlight: 0xf3faff, sunPower: 1.8, ambient: 0xd4eeff, ambientPower: 1.55,
+  },
+  night: {
+    name: '港灣夜戰', grass: 0x548c58, clay: 0xa76c57, track: 0x8b524d,
+    apron: 0x536875, wall: 0x25566a, trim: 0xf7d195, facade: 0x304c65,
+    steps: 0x647c91, seats: [0x376579, 0x316f73, 0x3f6683, 0x8c6057],
+    sky: '#101b39', horizon: '#486b83', fog: 0x213651, fogNear: 170, fogFar: 405,
+    sunlight: 0xd4eaff, sunPower: 2.2, ambient: 0x90bad9, ambientPower: 1.12,
+  },
+};
+
+const TAU = Math.PI * 2;
+const FOUL_ANGLE = Math.PI / 4;
+const FENCE_SEGMENTS = 72;
+const NET_OPACITY = 0.17;
+const CHALK = 0xfff2d8;
+const FOUL_YELLOW = 0xffce53;
+const FONT = '"Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif';
+const UP = new THREE.Vector3(0, 1, 0);
+
+function randomSequence(seed) {
+  return () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+
+function polar(angle, radius, y = 0) {
+  return new THREE.Vector3(Math.sin(angle) * radius, y, -Math.cos(angle) * radius);
+}
+
+function fencePoint(angle, offset = 0, y = 0) {
+  return polar(angle, fenceDist(angle) + offset, y);
+}
+
+function samples(count, getPoint) {
+  return Array.from({ length: count }, (_, index) => getPoint(index));
+}
+
+function tint(color, amount) {
+  return new THREE.Color(color).multiplyScalar(amount);
+}
+
+function makeCanvas(width, height) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  return canvas.getContext('2d');
+}
+
+function canvasTexture(ctx) {
+  const texture = new THREE.CanvasTexture(ctx.canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+// Build one mesh per material and shadow setting. Small shapes share vertex colors.
+class GeometryBatch {
+  constructor({ textured = false } = {}) {
+    this.textured = textured;
+    this.parts = [];
+    this.positions = [];
+    this.colors = [];
+    this.uvs = [];
+  }
+
+  add(geometry, color = 0xffffff) {
+    const part = geometry.index ? geometry.toNonIndexed() : geometry;
+    if (part !== geometry) geometry.dispose();
+    if (!this.textured) part.deleteAttribute('uv');
+    const rgb = new THREE.Color(color);
+    const colors = new Float32Array(part.attributes.position.count * 3);
+    for (let i = 0; i < colors.length; i += 3) rgb.toArray(colors, i);
+    part.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    this.parts.push(part);
+  }
+
+  quad(a, b, c, d, color = 0xffffff, uv = [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+    const rgb = new THREE.Color(color);
+    const points = [a, b, c, d];
+    for (const index of [0, 1, 2, 0, 2, 3]) {
+      this.positions.push(...points[index].toArray());
+      this.colors.push(rgb.r, rgb.g, rgb.b);
+      if (this.textured) this.uvs.push(...uv[index]);
+    }
+  }
+
+  box(x, y, z, width, height, depth, color, yaw = 0) {
+    this.add(new THREE.BoxGeometry(width, height, depth).rotateY(yaw).translate(x, y, z), color);
+  }
+
+  beam(a, b, width, color, depth = width) {
+    const direction = b.clone().sub(a);
+    const rotation = new THREE.Quaternion().setFromUnitVectors(UP, direction.clone().normalize());
+    const center = a.clone().lerp(b, 0.5);
+    const matrix = new THREE.Matrix4().compose(center, rotation, new THREE.Vector3(1, 1, 1));
+    this.add(new THREE.BoxGeometry(width, direction.length(), depth).applyMatrix4(matrix), color);
+  }
+
+  slab(a, b, centerY, height, depth, color) {
+    const yaw = Math.atan2(a.z - b.z, b.x - a.x);
+    this.box((a.x + b.x) / 2, centerY, (a.z + b.z) / 2, a.distanceTo(b) + 0.02, height, depth, color, yaw);
+  }
+
+  geometry() {
+    if (this.positions.length) {
+      const panels = new THREE.BufferGeometry();
+      panels.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
+      panels.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
+      if (this.textured) panels.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2));
+      panels.computeVertexNormals();
+      this.parts.push(panels);
+    }
+    const geometry = mergeGeometries(this.parts);
+    for (const part of this.parts) part.dispose();
+    return geometry;
+  }
+}
+
+function flatShape(points, y = 0, holes = []) {
+  const contour = (ring) => ring.map((point) => new THREE.Vector2(point.x, -point.z));
+  const outline = new THREE.Shape(contour(points));
+  for (const hole of holes) outline.holes.push(new THREE.Path(contour(hole)));
+  return new THREE.ShapeGeometry(outline).rotateX(-Math.PI / 2).translate(0, y, 0);
+}
+
+function curvedOutline(start, draw) {
+  const path = new THREE.Shape();
+  path.moveTo(...start);
+  draw(path);
+  return path.getPoints(10).map(({ x, y }) => new THREE.Vector3(x, 0, y));
+}
+
+function soilAndDiamond() {
+  const first = BASES[1];
+  const second = BASES[2];
+  const third = BASES[3];
+  const skin = curvedOutline([0, 4.4], (p) => {
+    p.bezierCurveTo(3.9, 4.4, 5.9, 2.4, 5.7, -0.9);
+    p.quadraticCurveTo(first.x * 0.58, first.z * 0.58, first.x + 3.7, first.z + 1.3);
+    p.bezierCurveTo(first.x + 5, first.z - 7, 18, second.z - 5.6, second.x, second.z - 6.1);
+    p.bezierCurveTo(-18, second.z - 5.6, third.x - 5, third.z - 7, third.x - 3.7, third.z + 1.3);
+    p.quadraticCurveTo(third.x * 0.58, third.z * 0.58, -5.7, -0.9);
+    p.bezierCurveTo(-5.9, 2.4, -3.9, 4.4, 0, 4.4);
+  });
+  const diamond = curvedOutline([0, -6.5], (p) => {
+    p.quadraticCurveTo(1.5, -6.5, 3, -8);
+    p.lineTo(first.x - 4.7, first.z - 0.3);
+    p.quadraticCurveTo(first.x - 3.1, first.z - 1.9, first.x - 4.7, first.z - 3.5);
+    p.lineTo(2.6, second.z + 4.1);
+    p.quadraticCurveTo(0, second.z + 1.9, -2.6, second.z + 4.1);
+    p.lineTo(third.x + 4.7, third.z - 3.5);
+    p.quadraticCurveTo(third.x + 3.1, third.z - 1.9, third.x + 4.7, third.z - 0.3);
+    p.lineTo(-3, -8);
+    p.quadraticCurveTo(-1.5, -6.5, 0, -6.5);
+  });
+  return { skin, diamond };
+}
+
+function makeGrassTexture() {
+  const ctx = makeCanvas(1024, 1024);
+  const random = randomSequence(45);
+  ctx.fillStyle = '#cbd6bd';
+  ctx.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 190; i++) { // 大塊深淺不一，去除塑膠感
+    const x = random() * 1024, y = random() * 1024, r = 30 + random() * 110, g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    const c = random() < 0.5 ? '35,67,40' : '255,248,200';
+    g.addColorStop(0, `rgba(${c},.028)`); g.addColorStop(1, `rgba(${c},0)`); ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  ctx.lineWidth = 1.3;
+  for (let i = 0; i < 52000; i++) { // 草葉筆觸
+    const x = random() * 1024, y = random() * 1024, l = 4 + random() * 9, k = random();
+    ctx.strokeStyle = k < 0.45 ? 'rgba(24,58,30,.20)' : k < 0.9 ? 'rgba(255,252,206,.20)' : 'rgba(196,170,96,.20)';
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (random() - 0.5) * 5, y - l); ctx.stroke();
+  }
+  const texture = canvasTexture(ctx);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 12;
+  return texture;
+}
+
+// 地面加上世界座標雜訊：草皮有交叉割紋與色差，紅土有耙痕與深淺
+function detailGround(material, kind) {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGround;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vGround;
+      float gh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(gh(i), gh(i+vec2(1,0)), f.x), mix(gh(i+vec2(0,1)), gh(i+vec2(1,1)), f.x), f.y); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+      { vec2 g = vGround.xz; float big = gn(g*.17)*.6 + gn(g*.71)*.4; float fw = max(length(fwidth(g)), .0005);
+      ${kind === 'grass' ? `float s1 = smoothstep(-.12,.12, sin((g.x+g.y)*.62)), s2 = smoothstep(-.12,.12, sin((g.x-g.y)*.62)); diffuseColor.rgb *= .87 + .115*s1 + .115*s2;
+        diffuseColor.rgb *= mix(vec3(.93,.97,.86), vec3(1.06,1.03,1.05), big); float f = gn(g*vec2(46.,46.)); diffuseColor.rgb *= 1. + (f-.5)*.34*clamp(1.-fw*26.,0.,1.);`
+    : `diffuseColor.rgb *= mix(vec3(.86,.83,.82), vec3(1.07,1.06,1.04), big); float rake = sin(length(g-vec2(0.,-18.44))*26. + gn(g*1.6)*5.); diffuseColor.rgb *= 1. + rake*.028*clamp(1.-fw*9.,0.,1.); float f = gn(g*38.)*.6+gn(g*91.)*.4; diffuseColor.rgb *= 1. + (f-.5)*.32*clamp(1.-fw*30.,0.,1.);`} }`);
+  };
+  material.customProgramCacheKey = () => 'ground-' + kind;
+  return material;
+}
+
+// 近景立體草葉：只種在鏡頭拉近會看到的區域
+function addBlades(ctx, color) {
+  const random = randomSequence(77), spots = [];
+  while (spots.length < 21000) { const x = (random() - 0.5) * 24, z = 4.7 + random() * 13; if (Math.hypot(x * 0.72, z) > 5.1 && z < 17.2) spots.push([x, z]); }
+  while (spots.length < 33000) { const x = (random() - 0.5) * 17, z = -8.6 - random() * 7.5; if (Math.abs(x) < -z - 5.6) spots.push([x, z]); }
+  const pos = [], shade = [], nor = [];
+  for (let i = 0; i < 4; i++) { const a = i * 1.7, r = 0.022, cx = Math.cos(a) * r * (i ? 1.3 : 0), cz = Math.sin(a) * r * (i ? 1.3 : 0), dx = Math.cos(a + 1) * 0.007, dz = Math.sin(a + 1) * 0.007, h = 0.034 + (i % 3) * 0.012; pos.push(cx - dx, 0, cz - dz, cx + dx, 0, cz + dz, cx + Math.cos(a) * 0.016, h, cz + Math.sin(a) * 0.016); shade.push(0.74, 0.76, 0.7, 0.74, 0.76, 0.7, 1.02, 1.03, 0.9); nor.push(0, 1, 0, 0, 1, 0, 0, 1, 0); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  const m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color, vertexColors: true, side: THREE.DoubleSide }), spots.length), o = new THREE.Object3D(), c = new THREE.Color();
+  spots.forEach(([x, z], i) => { o.position.set(x, 0, z); o.rotation.y = random() * 6.28; o.scale.setScalar(0.8 + random() * 0.6); o.updateMatrix(); m.setMatrixAt(i, o.matrix); const s1 = Math.sin((x + z) * 0.62) > 0 ? 0.115 : 0, s2 = Math.sin((x - z) * 0.62) > 0 ? 0.115 : 0; m.setColorAt(i, c.setScalar((0.88 + random() * 0.2) * (0.89 + s1 + s2))); });
+  m.name = '近景草葉'; m.receiveShadow = true; ctx.group.add(m); return m;
+}
+
+function terrainUV(geometry, size, angle) {
+  const positions = geometry.attributes.position;
+  const uv = geometry.attributes.uv;
+  const sin = Math.sin(angle);
+  const cos = Math.cos(angle);
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i);
+    const z = positions.getZ(i);
+    uv.setXY(i, (x * cos + z * sin) / size, (-x * sin + z * cos) / size);
+  }
+  return geometry;
+}
+
+function makeClayTexture() {
+  const ctx = makeCanvas(512, 512);
+  const random = randomSequence(820);
+  ctx.fillStyle = '#d9cbc2';
+  ctx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 15000; i++) {
+    ctx.fillStyle = random() < 0.56 ? 'rgba(106,67,35,.10)' : 'rgba(255,248,226,.16)';
+    ctx.fillRect(random() * 512, random() * 512, 1 + random() * 6, 1 + random());
+  }
+  for (let i = 0; i < 900; i++) { // 小碎石與陰影
+    const x = random() * 512, y = random() * 512, r = 0.7 + random() * 1.5;
+    ctx.fillStyle = 'rgba(80,44,26,.30)'; ctx.beginPath(); ctx.arc(x + 0.7, y + 0.8, r, 0, TAU); ctx.fill(); ctx.fillStyle = 'rgba(255,240,222,.45)'; ctx.beginPath(); ctx.arc(x, y, r * 0.8, 0, TAU); ctx.fill();
+  }
+  const texture = canvasTexture(ctx);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 12;
+  return texture;
+}
+
+function strokeGround(batch, start, end, width, y, color) {
+  const tangent = end.clone().sub(start).normalize();
+  const offset = new THREE.Vector3(-tangent.z, 0, tangent.x).multiplyScalar(width / 2);
+  const a = start.clone().setY(y);
+  const b = end.clone().setY(y);
+  batch.quad(a.clone().add(offset), b.clone().add(offset), b.sub(offset), a.sub(offset), color);
+}
+
+function groundOutline(batch, points, width, color) {
+  for (let i = 0; i < points.length; i++) {
+    strokeGround(batch, points[i], points[(i + 1) % points.length], width, 0.014, color);
+  }
+}
+
+function addField(ctx, theme, outline, angles) {
+  const { mesh, building, playing, textures } = ctx;
+  const { skin, diamond } = soilAndDiamond();
+  const turfMap = makeGrassTexture();
+  const clayMap = makeClayTexture();
+  textures.add(turfMap).add(clayMap);
+  const grass = detailGround(new THREE.MeshLambertMaterial({ color: theme.grass, map: turfMap }), 'grass');
+  ctx.blades = addBlades(ctx, theme.grass);
+  const clay = detailGround(new THREE.MeshLambertMaterial({ color: theme.clay, map: clayMap }), 'clay');
+  const track = new THREE.MeshLambertMaterial({ color: theme.track, map: clayMap, vertexColors: true });
+
+  const outerTurf = outline.map((point) => point.clone().multiplyScalar(0.994));
+  const warningOutline = [...angles.map((angle) => fencePoint(angle)),
+    ...angles.slice().reverse().map((angle) => fencePoint(angle, -4.8))];
+  mesh('外野與界外草皮', terrainUV(flatShape(outerTurf, 0, [skin, warningOutline]), 6, 0.29), grass).receiveShadow = true;
+  mesh('內野草皮', terrainUV(flatShape(diamond), 6, 0.29), grass).receiveShadow = true;
+  mesh('內野紅土', terrainUV(flatShape(skin, 0, [diamond]), 5, 0.3), clay).receiveShadow = true;
+
+  const warning = new GeometryBatch({ textured: true });
+  const edges = [-4.8, -4.57, -3.95, -0.17, 0];
+  const bands = [0x956855, 0xebc1a0, 0xffffff, 0xc69378];
+  for (let i = 0; i < angles.length - 1; i++) {
+    const a = angles[i];
+    const b = angles[i + 1];
+    for (let lane = 0; lane < bands.length; lane++) {
+      const inner = edges[lane];
+      const outer = edges[lane + 1];
+      const points = [fencePoint(a, inner), fencePoint(b, inner), fencePoint(b, outer), fencePoint(a, outer)];
+      warning.quad(...points, bands[lane], points.map(({ x, z }) => [x / 7, z / 7]));
+    }
+  }
+  mesh('外野紅土警戒區', warning.geometry(), track);
+
+  // A circular clay slope ends at ground level, with a flat shelf for the pitching rubber.
+  const mound = new GeometryBatch({ textured: true });
+  const rings = [[0.001, MOUND.y], [0.58, MOUND.y], [1.16, MOUND.y * 0.86],
+    [1.85, MOUND.y * 0.48], [2.46, MOUND.y * 0.12], [2.83, 0]];
+  const moundPoint = (ring, angle) => polar(angle, ring[0], ring[1]).add(new THREE.Vector3(MOUND.x, 0, MOUND.z));
+  for (let row = 0; row < rings.length - 1; row++) {
+    for (let i = 0; i < 40; i++) {
+      const a = i * TAU / 40;
+      const b = (i + 1) * TAU / 40;
+      const points = [moundPoint(rings[row], a), moundPoint(rings[row], b),
+        moundPoint(rings[row + 1], b), moundPoint(rings[row + 1], a)];
+      mound.quad(...points, 0xffffff, points.map(({ x, z }) => [x / 8, z / 8]));
+    }
+  }
+  const cap = flatShape(samples(40, (i) => moundPoint([0.001, 0], i * TAU / 40)), MOUND.y);
+  mound.add(terrainUV(cap, 8, 0), 0xffffff);
+  const hill = mesh('投手丘', mound.geometry(), clay);
+  hill.receiveShadow = true;
+  hill.castShadow = true;
+
+  const bases = new GeometryBatch();
+  for (const { x, z } of BASES.slice(1)) {
+    const bag = new THREE.CylinderGeometry(0.242, 0.265, 0.112, 4, 1, false, Math.PI / 4);
+    bases.add(bag.translate(x, 0.059, z), CHALK);
+  }
+  const plate = [[0, 0], [0.216, -0.216], [0.216, -0.432], [-0.216, -0.432], [-0.216, -0.216]];
+  bases.add(flatShape(plate.map(([x, z]) => new THREE.Vector3(x, 0, z)), 0.019), CHALK);
+  bases.box(MOUND.x, MOUND.y + 0.01, MOUND.z, 0.61, 0.02, 0.15, CHALK);
+  const bags = mesh('壘包、本壘板與投手板', bases.geometry(), ctx.lambert);
+  bags.castShadow = true;
+
+  for (const sign of [-1, 1]) {
+    const foul = sign * FOUL_ANGLE;
+    const endOfSkin = polar(foul, Math.hypot(BASES[1].x, BASES[1].z) + 1.8);
+    strokeGround(playing, new THREE.Vector3(sign * 0.25, 0, -0.25), endOfSkin, 0.091, 0.019, CHALK);
+    strokeGround(building, endOfSkin, fencePoint(foul, -0.1), 0.091, 0.019, CHALK);
+    const box = (left, right, near, far) => [[left, near], [right, near], [right, far], [left, far]]
+      .map(([x, z]) => new THREE.Vector3(x * sign, 0, z));
+    groundOutline(playing, box(0.36, 1.58, 0.72, -1.14), 0.053, CHALK);
+    for (const p of [[20, -13], [8, 1.4]]) {
+      const a = new THREE.Vector3(p[0] * sign, 0, p[1]);
+      const b = a.clone().add(new THREE.Vector3(4.8 * sign, 0, -4.8));
+      const c = b.clone().add(new THREE.Vector3(1.25 * sign, 0, 1.25));
+      strokeGround(building, a, b, 0.08, 0.015, CHALK);
+      strokeGround(building, b, c, 0.08, 0.015, CHALK);
+    }
+  }
+  groundOutline(playing, [new THREE.Vector3(-0.55, 0, 0.74), new THREE.Vector3(0.55, 0, 0.74),
+    new THREE.Vector3(0.55, 0, 2.17), new THREE.Vector3(-0.55, 0, 2.17)], 0.052, CHALK);
+
+  const bowlCenter = new THREE.Vector3(0, 0, -45);
+  const plaza = outline.map((point) => point.clone().addScaledVector(point.clone().sub(bowlCenter).normalize(), 21));
+  building.add(flatShape(plaza, -0.012), theme.apron);
+}
+
+const WALL_ADS = [
+  ['山雀便當', '吃飽才有力氣揮棒', '#a03d35', '#ffe6ae', 'sun'],
+  ['滾滾洗衣', '再猛的滑壘也洗得掉', '#286682', '#d6f2f1', 'wave'],
+  ['好球豆花', '甜在好球帶', '#855044', '#fff0cb', 'ball'],
+  ['海風冰室', '兩出局也要透心涼', '#326b5d', '#fff0b2', 'wave'],
+  ['月球米行', '粒粒打上月球', '#2d4d70', '#ffd888', 'sun'],
+  ['飛毛腿修鞋', '盜壘也能踩穩', '#9b4f38', '#fff2ca', 'ball'],
+  ['三振理髮廳', '俐落三下就出局', '#5b5540', '#f9e4b8', 'ball'],
+  ['角落蘇打', '氣泡直衝外野', '#3a6179', '#fedeab', 'wave'],
+];
+
+function adTexture() {
+  const ctx = makeCanvas(2048, 512);
+  WALL_ADS.forEach(([title, copy, background, ink, icon], index) => {
+    ctx.save();
+    ctx.translate((index % 4) * 512, Math.floor(index / 4) * 256);
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, 512, 256);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(15, 15, 482, 226);
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    if (icon === 'wave') {
+      ctx.moveTo(30, 120);
+      ctx.bezierCurveTo(53, 76, 78, 164, 105, 112);
+      ctx.moveTo(30, 139);
+      ctx.bezierCurveTo(53, 95, 78, 183, 105, 131);
+    } else {
+      ctx.arc(68, 118, 30, 0, TAU);
+      if (icon === 'ball') {
+        ctx.moveTo(45, 99);
+        ctx.quadraticCurveTo(71, 115, 45, 137);
+        ctx.moveTo(91, 99);
+        ctx.quadraticCurveTo(65, 115, 91, 137);
+      } else {
+        ctx.moveTo(68, 81);
+        ctx.lineTo(68, 62);
+        ctx.moveTo(68, 155);
+        ctx.lineTo(68, 174);
+        ctx.moveTo(31, 118);
+        ctx.lineTo(18, 118);
+        ctx.moveTo(105, 118);
+        ctx.lineTo(118, 118);
+      }
+    }
+    ctx.stroke();
+    ctx.fillStyle = ink;
+    ctx.textBaseline = 'middle';
+    ctx.font = `900 63px ${FONT}`;
+    ctx.fillText(title, 136, 102, 346);
+    ctx.font = `600 33px ${FONT}`;
+    ctx.fillText(copy, 140, 172, 332);
+    ctx.restore();
+  });
+  return canvasTexture(ctx);
+}
+
+function addFence(ctx, theme, angles) {
+  const { building, accents, mesh, textures } = ctx;
+  for (let i = 0; i < angles.length - 1; i++) {
+    const angle = angles[i];
+    const next = angles[i + 1];
+    const a = fencePoint(angle);
+    const b = fencePoint(next);
+    const aBack = fencePoint(angle, 0.35);
+    const bBack = fencePoint(next, 0.35);
+    const face = (low, high, color) => building.quad(a.clone().setY(low), b.clone().setY(low),
+      b.clone().setY(high), a.clone().setY(high), color);
+    face(0, 0.27, tint(theme.wall, 0.65));
+    face(0.27, FENCE_H - 0.13, tint(theme.wall, i % 3 === 0 ? 0.93 : 1.03));
+    accents.quad(a.clone().setY(FENCE_H - 0.13), b.clone().setY(FENCE_H - 0.13),
+      b.clone().setY(FENCE_H), a.clone().setY(FENCE_H), FOUL_YELLOW);
+    accents.quad(a.clone().setY(FENCE_H), b.clone().setY(FENCE_H),
+      bBack.clone().setY(FENCE_H), aBack.clone().setY(FENCE_H), FOUL_YELLOW);
+    building.quad(bBack, aBack, aBack.clone().setY(FENCE_H), bBack.clone().setY(FENCE_H), theme.wall);
+  }
+
+  const ads = new GeometryBatch({ textured: true });
+  const centers = [-0.675, -0.515, -0.354, -0.192, 0.192, 0.354, 0.515, 0.675];
+  for (const [i, center] of centers.entries()) {
+    const u0 = (i % 4) / 4 + 0.001;
+    const v0 = 1 - (Math.floor(i / 4) + 1) / 2 + 0.003;
+    const u1 = u0 + 0.248;
+    const v1 = v0 + 0.494;
+    const left = Math.round((center - 0.062 + FOUL_ANGLE) * FENCE_SEGMENTS / (2 * FOUL_ANGLE));
+    const right = left + 6;
+    for (let j = left; j < right; j++) {
+      const a = fencePoint(angles[j], -0.06, 0.5);
+      const b = fencePoint(angles[j + 1], -0.06, 0.5);
+      const u = THREE.MathUtils.lerp(u0, u1, (j - left) / (right - left));
+      const uNext = THREE.MathUtils.lerp(u0, u1, (j + 1 - left) / (right - left));
+      ads.quad(a, b, b.clone().setY(FENCE_H - 0.36), a.clone().setY(FENCE_H - 0.36),
+        0xffffff, [[u, v0], [uNext, v0], [uNext, v1], [u, v1]]);
+    }
+  }
+  const map = adTexture();
+  textures.add(map);
+  mesh('外野牆廣告', ads.geometry(), new THREE.MeshLambertMaterial({ map }));
+
+  for (const sign of [-1, 1]) {
+    const tip = fencePoint(sign * FOUL_ANGLE);
+    accents.add(new THREE.CylinderGeometry(0.14, 0.18, 14.5, 8).translate(tip.x, 7.25, tip.z), FOUL_YELLOW);
+    const side = tip.clone().multiplyScalar(1.009);
+    accents.beam(side.clone().setY(4.2), side.clone().setY(12.1), 0.08, FOUL_YELLOW);
+    for (let y = 4.2; y <= 12.2; y += 0.8) {
+      accents.beam(tip.clone().setY(y), side.clone().setY(y), 0.08, FOUL_YELLOW);
+    }
+  }
+}
+
+function sectionEnds(angles) {
+  const outfield = angles.filter((_, i) => i % 3 === 0).map((angle) => fencePoint(angle, 8.8));
+  const right = [[74, -65], [69, -56], [62, -48], [55, -40], [48, -32], [42, -24],
+    [37, -16], [33, -8], [29, 0], [25, 8], [20, 14.6], [14, 19], [7, 21], [0, 21.8]];
+  const left = right.slice(0, -1).reverse().map(([x, z]) => [-x, z]);
+  return [...outfield, ...[...right, ...left].map(([x, z]) => new THREE.Vector3(x, 0, z))];
+}
+
+function addGrandstands(ctx, theme, outline, random) {
+  const { building, accents } = ctx;
+  const fans = Array.from({ length: 6 }, () => []);
+  const tiers = [
+    { offset: 0, floor: 1.25, rows: 7, tread: 0.88, rise: 0.51 },
+    { offset: 9.1, floor: 7.6, rows: 7, tread: 0.88, rise: 0.57 },
+  ];
+  const stepsDark = tint(theme.steps, 0.69);
+  const rail = tint(theme.trim, 0.82);
+  const makePoint = (point, normal, offset, y) => point.clone().addScaledVector(normal, offset).setY(y);
+  for (let i = 0; i < outline.length; i++) {
+    const p = outline[i];
+    const q = outline[(i + 1) % outline.length];
+    const previous = outline[(i + outline.length - 1) % outline.length];
+    const after = outline[(i + 2) % outline.length];
+    const outward = (a, b) => new THREE.Vector3(b.z - a.z, 0, a.x - b.x).normalize();
+    const normal = outward(p, q);
+    const pNormal = normal.clone().add(outward(previous, p)).normalize();
+    const qNormal = normal.clone().add(outward(q, after)).normalize();
+    pNormal.divideScalar(pNormal.dot(normal));
+    qNormal.divideScalar(qNormal.dot(normal));
+    const section = (offset, y) => [makePoint(p, pNormal, offset, y), makePoint(q, qNormal, offset, y)];
+    const seats = theme.seats[Math.floor(i / 3) % theme.seats.length];
+    const seatingGap = i % 4 === 0 ? 0.15 : 0.095;
+    const bucket = fans[Math.floor(i * fans.length / outline.length)];
+
+    for (const tier of tiers) {
+      const { offset, floor, rows, tread, rise } = tier;
+      const [front, frontEnd] = section(offset, floor);
+      const [back, backEnd] = section(offset + rows * tread + 0.75, floor + (rows - 1) * rise);
+      const [fasciaA, fasciaB] = section(offset - 0.21, floor - 0.42);
+      building.quad(fasciaA, fasciaB, frontEnd, front, theme.trim);
+      building.quad(front.clone().setY(floor - 0.37), frontEnd.clone().setY(floor - 0.37),
+        frontEnd.clone().setY(floor + 0.38), front.clone().setY(floor + 0.38), theme.facade);
+      const [railA, railB] = section(offset - 0.12, floor + 0.65);
+      building.beam(railA, railB, 0.065, rail);
+      for (const amount of [0, 0.5]) {
+        const top = railA.clone().lerp(railB, amount);
+        building.beam(top.clone().setY(floor + 0.26), top, 0.062, rail);
+      }
+      for (let row = 0; row < rows; row++) {
+        const y = floor + row * rise;
+        const depth = offset + row * tread;
+        const [a, b] = section(depth, y);
+        const [c, d] = section(depth + tread, y);
+        building.quad(a, b, d, c, theme.steps);
+        if (row < rows - 1) {
+          building.quad(c, d, d.clone().addScaledVector(UP, rise), c.clone().addScaledVector(UP, rise), stepsDark);
+        }
+
+        const [seatA, seatB] = section(depth + 0.63, y + 0.28);
+        const start = seatA.clone().lerp(seatB, seatingGap);
+        const end = seatA.clone().lerp(seatB, 1 - seatingGap);
+        const seatFront = start.clone().addScaledVector(normal, -0.18).setY(y + 0.24);
+        const seatFrontEnd = end.clone().addScaledVector(normal, -0.18).setY(y + 0.24);
+        const seatBack = start.clone().addScaledVector(normal, 0.17).setY(y + 0.24);
+        const seatBackEnd = end.clone().addScaledVector(normal, 0.17).setY(y + 0.24);
+        building.quad(seatFront, seatFrontEnd, seatBackEnd, seatBack, tint(seats, 1.08));
+        building.quad(seatFront.clone().setY(y + 0.08), seatFrontEnd.clone().setY(y + 0.08), seatFrontEnd, seatFront, seats);
+        building.quad(seatBack, seatBackEnd, seatBackEnd.clone().setY(y + 0.43), seatBack.clone().setY(y + 0.43), seats);
+
+        const crowdSeats = 6;
+        for (let seat = 0; seat < crowdSeats; seat++) {
+          if (random() < 0.13) continue;
+          const fraction = (seat + 0.5 + (random() - 0.5) * 0.38) / crowdSeats;
+          const fan = start.clone().lerp(end, fraction).addScaledVector(normal, -0.18 + random() * 0.1);
+          bucket.push({ fan, yaw: Math.atan2(-normal.x, -normal.z), size: 0.78 + random() * 0.22 });
+        }
+      }
+      const [walkA, walkB] = section(offset + rows * tread, back.y);
+      building.quad(walkA, walkB, backEnd, back, theme.steps);
+      const soffit = tier === tiers[0] ? 0.02 : 5.28;
+      building.quad(back, backEnd, backEnd.clone().setY(soffit), back.clone().setY(soffit), theme.facade);
+      building.slab(back, backEnd, back.y + 0.15, 0.3, 0.35, theme.trim);
+    }
+
+    const [concourseA, concourseB] = section(8.87, 5.53);
+    const [concourseC, concourseD] = section(15.7, 5.53);
+    building.quad(concourseA, concourseB, concourseD, concourseC, theme.steps);
+    building.slab(concourseA, concourseB, 6.38, 0.29, 0.31, theme.trim);
+    const [archA, archB] = section(6.7, 0);
+    const width = archA.distanceTo(archB);
+    const yaw = Math.atan2(archA.z - archB.z, archB.x - archA.x);
+    const center = archA.clone().lerp(archB, 0.5);
+    // Piers and recessed, stepped openings give the concourse a readable facade.
+    building.slab(archA, archB, 1.86, 3.72, 0.54, theme.facade);
+    const portal = center.clone().addScaledVector(normal, -0.288);
+    building.box(portal.x, 1.04, portal.z, width * 0.49, 2.08, 0.08, tint(theme.facade, 0.23), yaw);
+    building.box(portal.x, 2.14, portal.z, width * 0.38, 0.36, 0.09, tint(theme.facade, 0.23), yaw);
+    building.box(portal.x, 2.43, portal.z, width * 0.22, 0.23, 0.1, tint(theme.facade, 0.23), yaw);
+    building.slab(archA, archB, 3.65, 0.2, 0.65, theme.trim);
+    const column = p.clone().lerp(q, 0.05).addScaledVector(normal, 8.55);
+    building.box(column.x, 3.04, column.z, 0.5, 6.08, 0.54, theme.trim, yaw);
+    if (i % 2 === 0) {
+      const light = concourseA.clone().lerp(concourseB, 0.52).addScaledVector(normal, 0.16);
+      accents.box(light.x, 6.9, light.z, 1.26, 0.15, 0.25, 0xffe2ae, yaw);
+    }
+  }
+  return fans;
+}
+
+function addBackstop(ctx, theme) {
+  const net = new GeometryBatch({ textured: true });
+  const posts = samples(9, (i) => {
+    const x = (i - 4) * 3.45;
+    return new THREE.Vector3(x, 0, 17.7 - Math.abs(x) * 0.048);
+  });
+  const height = 7.85;
+  for (const post of posts) {
+    ctx.building.beam(post, post.clone().setY(height), 0.075, theme.wall);
+  }
+  for (let i = 0; i < posts.length - 1; i++) {
+    const a = posts[i];
+    const b = posts[i + 1];
+    const topA = a.clone().setY(height);
+    const topB = b.clone().setY(height);
+    ctx.building.beam(topA, topB, 0.055, theme.wall);
+    net.quad(b, a, topA, topB, 0xffffff, [[1, 0], [0, 0], [0, 2.25], [1, 2.25]]);
+  }
+  const canvas = makeCanvas(128, 128);
+  canvas.strokeStyle = '#3b5157';
+  canvas.lineWidth = 1.2;
+  canvas.beginPath();
+  for (let i = -128; i <= 256; i += 16) {
+    canvas.moveTo(i, 0);
+    canvas.lineTo(i + 128, 128);
+    canvas.moveTo(i, 0);
+    canvas.lineTo(i - 128, 128);
+  }
+  canvas.stroke();
+  const map = canvasTexture(canvas);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  ctx.textures.add(map);
+  ctx.mesh('本壘後方護網', net.geometry(), new THREE.MeshBasicMaterial({
+    map, opacity: NET_OPACITY, transparent: true, depthWrite: false,
+    side: THREE.DoubleSide, forceSinglePass: true,
+  }));
+}
+
+function teamPalette(colors, fallback) {
+  return [colors?.p ?? fallback[0], colors?.s ?? fallback[1], colors?.a ?? fallback[2]].map((color) => {
+    // 純黑屋頂在畫面上會變成一塊空洞，提亮成深灰
+    const c = new THREE.Color(color), hsl = c.getHSL({});
+    return hsl.l < 0.09 ? c.setHSL(hsl.h || 0.58, Math.min(hsl.s, 0.4), 0.09) : c;
+  });
+}
+
+function addTeamAreas(ctx, theme, palettes) {
+  for (const side of [-1, 1]) {
+    const [primary, secondary, accent] = palettes[side === 1 ? 0 : 1];
+    const wall = tint(theme.wall, 0.62);
+    const dugout = (x, y, z) => new THREE.Vector3(x * side, y, z);
+    const a = dugout(18, 0, -9.2);
+    const b = dugout(28.5, 0, -19.7);
+    const inset = new THREE.Vector3(side, 0, 1).normalize();
+    const shifted = (point, offset, y) => point.clone().addScaledVector(inset, offset).setY(y);
+    const aBack = shifted(a, 4, 0);
+    const bBack = shifted(b, 4, 0);
+    const midpoint = a.clone().lerp(b, 0.5);
+    const yaw = Math.atan2(a.z - b.z, b.x - a.x);
+    const length = a.distanceTo(b);
+    ctx.building.slab(aBack, bBack, 1.2, 2.4, 0.28, wall);
+    ctx.building.slab(a, aBack, 1.02, 2.04, 0.19, primary);
+    ctx.building.slab(b, bBack, 1.02, 2.04, 0.19, primary);
+    const roof = shifted(midpoint, 1.91, 0);
+    ctx.building.box(roof.x, 2.5, roof.z, length + 0.88, 0.25, 4.55, theme.trim, yaw);
+    ctx.building.box(roof.x, 2.67, roof.z, length + 0.63, 0.14, 4.36, secondary, yaw);
+    ctx.building.slab(a, b, 2.42, 0.22, 0.22, primary);
+    ctx.accents.slab(a, b, 2.55, 0.065, 0.32, accent);
+    const bench = shifted(midpoint, 3.28, 0);
+    ctx.building.box(bench.x, 0.49, bench.z, length - 1.85, 0.22, 0.76, theme.trim, yaw);
+    ctx.building.box(bench.x, 0.36, bench.z, length - 2.5, 0.28, 0.5, theme.facade, yaw);
+    const floor = shifted(midpoint, 2.05, 0);
+    ctx.building.box(floor.x, -0.035, floor.z, length + 0.14, 0.092, 4.15, theme.steps, yaw);
+    for (const fraction of [0.025, 0.33, 0.67, 0.975]) {
+      const post = a.clone().lerp(b, fraction);
+      ctx.building.beam(post, post.clone().setY(2.4), 0.12, wall);
+    }
+    ctx.building.slab(a.clone().lerp(b, 0.06), a.clone().lerp(b, 0.31), 0.86, 0.085, 0.095, primary);
+    ctx.building.slab(a.clone().lerp(b, 0.69), a.clone().lerp(b, 0.94), 0.86, 0.085, 0.095, primary);
+
+    const bullpen = (along, across, y = 0) => dugout(58 + (along + across) * 0.7071, y,
+      -56 + (across - along) * 0.7071);
+    const corners = [bullpen(-7.9, -1.3), bullpen(7.9, -1.3), bullpen(7.9, 5.5), bullpen(-7.9, 5.5)];
+    ctx.building.add(flatShape(corners, 0.013), theme.track);
+    for (const [index, p] of corners.entries()) {
+      const q = corners[(index + 1) % corners.length];
+      ctx.building.slab(p, q, 0.25, 0.5, 0.16, wall);
+      ctx.accents.slab(p, q, 0.54, 0.08, 0.18, accent);
+    }
+    for (const lane of [0.8, 3.2]) {
+      const hill = bullpen(-4, lane);
+      ctx.building.add(new THREE.CylinderGeometry(0.58, 1.07, 0.16, 18).translate(hill.x, 0.08, hill.z), theme.clay);
+      ctx.building.box(hill.x, 0.171, hill.z, 0.19, 0.025, 0.49, CHALK, side * FOUL_ANGLE);
+      const line = bullpen(5.1, lane);
+      strokeGround(ctx.building, line, bullpen(5.73, lane), 0.065, 0.025, CHALK);
+    }
+  }
+}
+
+function addTowers(ctx, theme, locations) {
+  for (const [x, z, height] of locations) {
+    const front = new THREE.Vector3(-x, 0, -34 - z).normalize();
+    const across = new THREE.Vector3(front.z, 0, -front.x);
+    const yaw = Math.atan2(front.x, front.z);
+    const at = (offset, y, depth = 0) => new THREE.Vector3(x, y, z)
+      .addScaledVector(across, offset).addScaledVector(front, depth);
+    const frame = tint(theme.facade, 0.65);
+    ctx.building.box(x, 0.54, z, 3.45, 1.08, 3.35, theme.steps, yaw);
+    for (const side of [-1, 1]) {
+      ctx.building.beam(at(side * 1.35, 0.4), at(side * 0.66, height - 1.15), 0.23, theme.trim);
+    }
+    for (let y = 2.2, row = 0; y < height - 4; y += 3.6, row++) {
+      const sign = row % 2 ? 1 : -1;
+      const width = 1.35 - 0.69 * y / height;
+      ctx.building.beam(at(-width, y), at(width, y), 0.11, frame);
+      ctx.building.beam(at(sign * width, y), at(-sign * (width - 0.07), y + 3.6), 0.13, frame);
+    }
+    ctx.building.box(x, height, z, 6.14, 3.14, 0.72, frame, yaw);
+    for (let i = 0; i < 15; i++) {
+      const lamp = at((i % 5 - 2) * 1.13, height + (Math.floor(i / 5) - 1) * 0.88, 0.39);
+      ctx.accents.box(lamp.x, lamp.y, lamp.z, 0.91, 0.63, 0.13, i % 3 ? 0xfff1cf : 0xc8e6f5, yaw);
+    }
+    ctx.accents.box(x, height + 1.69, z, 0.22, 0.22, 0.22, 0xed795e);
+  }
+}
+
+function crowdMaterial(uniforms) {
+  const material = new THREE.MeshLambertMaterial();
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.stadiumTime = uniforms.time;
+    shader.uniforms.stadiumCheer = uniforms.cheer;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute vec3 fanSkin; attribute vec3 fanHair; attribute float part;
+        uniform float stadiumTime;
+        uniform float stadiumCheer;
+      `)
+      .replace('#include <color_vertex>', `#include <color_vertex>
+        if (part > 2.5) vColor.rgb = vec3(0.09, 0.075, 0.07); else if (part > 1.5) vColor.rgb = fanHair; else if (part > 0.5) vColor.rgb = fanSkin;
+      `)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec3 seat = instanceMatrix[3].xyz;
+        float phase = dot(seat.xz, vec2(0.43, 0.71));
+        float aptitude = 0.72 + 0.28 * sin(phase * 1.79);
+        float bounce = max(0.0, sin(stadiumTime * (7.5 + aptitude) + phase));
+        if (abs(position.x) > 0.17 && position.y < 0.42) { // 歡呼時手臂往上甩
+          float up = clamp(stadiumCheer * 1.5 * aptitude, 0.0, 1.0) * (0.7 + 0.3 * bounce); float reach = 0.36 - position.y; transformed.y = mix(position.y, 0.36 + reach * 1.25, up); transformed.x *= 1.0 + up * reach * 0.5; }
+        transformed.y += bounce * bounce * aptitude * stadiumCheer * 0.4;
+        transformed.x += sin(stadiumTime * 2.9 + phase) * position.y * (0.026 + stadiumCheer * 0.13);
+      `);
+  };
+  material.customProgramCacheKey = () => 'stadium-crowd-v2';
+  return material;
+}
+
+function fanGeometry(near) {
+  const parts = [], add = (g, part) => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); q.setAttribute('part', new THREE.BufferAttribute(new Float32Array(q.attributes.position.count).fill(part), 1)); parts.push(q); };
+  const n = near ? 12 : 6, m = near ? 8 : 4;
+  add(new THREE.CapsuleGeometry(0.155, 0.13, near ? 4 : 2, n).scale(1, 1, 0.78).translate(0, 0.19, 0), 0);
+  add(new THREE.SphereGeometry(0.135, n, m).translate(0, 0.5, 0), 1);
+  add(new THREE.SphereGeometry(0.146, n, near ? 6 : 3, 0, TAU, 0, Math.PI * 0.55).rotateX(-0.32).translate(0, 0.512, -0.008), 2);
+  for (const s of [-1, 1]) {
+    add(new THREE.CapsuleGeometry(0.043, 0.15, near ? 3 : 1, near ? 7 : 4).rotateZ(s * 0.12).translate(s * 0.215, 0.245, 0.02), 0);
+    add(new THREE.SphereGeometry(0.047, near ? 7 : 4, near ? 5 : 3).translate(s * 0.23, 0.11, 0.03), 1);
+    if (near) add(new THREE.SphereGeometry(0.017, 6, 5).scale(1, 1.3, 0.6).translate(s * 0.05, 0.505, 0.127), 3);
+  }
+  if (near) { add(new THREE.CylinderGeometry(0.1, 0.1, 0.012, 12).translate(0, 0.545, 0.115), 2); add(new THREE.BoxGeometry(0.05, 0.01, 0.01).translate(0, 0.445, 0.124), 3); }
+  const g = mergeGeometries(parts); for (const p of parts) p.dispose(); return g;
+}
+
+function addCrowd(ctx, sections, palettes, random, uniforms) {
+  const material = crowdMaterial(uniforms), shapes = [fanGeometry(false), fanGeometry(true)];
+  const skinTones = [0xffc99e, 0xe8a273, 0xb87958, 0x8f563e, 0xf5d0ad, 0xd09164], hairs = [0x1d1613, 0x3a261a, 0x5a3b22, 0x8a6234, 0x2a2a2e];
+  const neutrals = [0xe6bb7c, 0xe6d3a7, 0xb67a60, 0x79a5b0, 0xb6b9a4, 0xd07453];
+  const colors = [...palettes[0], ...palettes[1], ...neutrals].map((color) => new THREE.Color(color));
+  const pose = new THREE.Object3D();
+  // 本壘後方是投球視角的背景，用細節較多的觀眾
+  const groups = []; for (const section of sections) for (const near of [0, 1]) { const list = section.filter(({ fan }) => (fan.z > 9 && fan.y < 6 ? 1 : 0) === near); if (list.length) groups.push([near, list]); }
+  for (const [index, [near, section]] of groups.entries()) {
+    const part = shapes[near].clone();
+    const skins = new Float32Array(section.length * 3), hair = new Float32Array(section.length * 3);
+    const crowd = new THREE.InstancedMesh(part, material, section.length);
+    crowd.name = `觀眾 ${index + 1}`;
+    section.forEach(({ fan, yaw, size }, i) => {
+      pose.position.copy(fan);
+      pose.rotation.y = yaw + (random() - 0.5) * 0.64;
+      pose.scale.set(size, size * (0.91 + random() * 0.22), size);
+      pose.updateMatrix();
+      crowd.setMatrixAt(i, pose.matrix);
+      crowd.setColorAt(i, tint(colors[Math.floor(random() * colors.length)], 0.82 + random() * 0.26));
+      new THREE.Color(skinTones[Math.floor(random() * skinTones.length)]).toArray(skins, i * 3);
+      (random() < 0.42 ? colors[Math.floor(random() * 6)] : new THREE.Color(hairs[Math.floor(random() * hairs.length)])).toArray(hair, i * 3);
+    });
+    part.setAttribute('fanSkin', new THREE.InstancedBufferAttribute(skins, 3));
+    part.setAttribute('fanHair', new THREE.InstancedBufferAttribute(hair, 3));
+    crowd.instanceMatrix.needsUpdate = true;
+    crowd.instanceColor.needsUpdate = true;
+    crowd.computeBoundingSphere();
+    crowd.boundingSphere.radius += 0.56;
+    ctx.group.add(crowd);
+  }
+  for (const g of shapes) g.dispose();
+}
+
+function addScoreboard(ctx, theme, palettes, names) {
+  const center = fencePoint(0, 5.2);
+  const screenY = 13.8;
+  const charcoal = 0x20373a;
+  for (const x of [-11, 11]) {
+    ctx.building.box(x, 9.4, center.z - 0.43, 0.78, 18.8, 1.75, theme.facade);
+    ctx.building.box(x, 9.7, center.z + 0.47, 0.27, 18, 0.2, theme.trim);
+  }
+  ctx.building.box(0, 3.18, center.z - 0.4, 20.8, 6.36, 0.54, tint(theme.wall, 0.56));
+  for (let i = -12; i <= 12; i++) {
+    ctx.building.box(i * 0.82, 3.14, center.z - 0.06, 0.083, 5.98, 0.19, tint(theme.wall, 0.82));
+  }
+  ctx.building.box(0, screenY, center.z - 0.28, 28.15, 13.3, 1.33, charcoal);
+  ctx.building.box(0, screenY, center.z + 0.37, 27.5, 12.73, 0.36, theme.trim);
+  ctx.building.box(0, screenY, center.z + 0.58, 26.46, 11.94, 0.18, charcoal);
+  ctx.accents.box(0, 20.22, center.z + 0.33, 28.35, 0.21, 0.69, FOUL_YELLOW);
+  ctx.accents.box(0, 7.44, center.z + 0.47, 28.1, 0.16, 0.43, theme.trim);
+
+  const screen = makeCanvas(1024, 464);
+  const map = canvasTexture(screen);
+  map.anisotropy = 2;
+  ctx.textures.add(map);
+  const geometry = new THREE.PlaneGeometry(25.9, 11.74).translate(0, screenY, center.z + 0.692);
+  ctx.mesh('中外野電子記分板', geometry, new THREE.MeshBasicMaterial({ map, toneMapped: false }));
+
+  let score = { away: 0, home: 0, inning: 1, half: 'top', awayName: names[1], homeName: names[0], outs: 0 };
+  let previousKey;
+  function setScoreboard(change = {}) {
+    score = { ...score, ...change };
+    const bottom = ['bottom', 'bot', '下', '下半', '下半局', 1].includes(score.half);
+    const inning = Math.max(1, Math.trunc(Number(score.inning) || 1));
+    const outs = THREE.MathUtils.clamp(Math.trunc(Number(score.outs) || 0), 0, 3);
+    const awayName = String(score.awayName || '客隊');
+    const homeName = String(score.homeName || '主隊');
+    const away = String(score.away ?? 0);
+    const home = String(score.home ?? 0);
+    const key = JSON.stringify([awayName, homeName, away, home, inning, bottom, outs]);
+    if (key === previousKey) return;
+    previousKey = key;
+
+    screen.fillStyle = '#10272a';
+    screen.fillRect(0, 0, 1024, 464);
+    screen.fillStyle = '#223f40';
+    screen.fillRect(0, 0, 1024, 108);
+    screen.fillStyle = '#e8bd68';
+    screen.fillRect(31, 103, 962, 4);
+    screen.textBaseline = 'middle';
+    screen.font = `900 53px ${FONT}`;
+    screen.fillStyle = '#fff0ce';
+    screen.fillText(theme.name, 43, 55, 535);
+    screen.textAlign = 'right';
+    screen.font = `700 35px ${FONT}`;
+    screen.fillText('中外野記分板', 972, 58, 275);
+    screen.font = `800 31px ${FONT}`;
+    screen.fillText('得分', 671, 143);
+    screen.textAlign = 'left';
+    screen.fillStyle = '#3e5854';
+    screen.fillRect(707, 132, 3, 302);
+
+    for (const [index, label, value] of [[0, awayName, away], [1, homeName, home]]) {
+      const y = 178 + index * 129;
+      screen.fillStyle = '#1b3434';
+      screen.fillRect(30, y, 650, 107);
+      screen.fillStyle = palettes[1 - index][0].getStyle();
+      screen.fillRect(30, y, 13, 107);
+      screen.fillStyle = '#fff0d5';
+      screen.font = `900 55px ${FONT}`;
+      screen.fillText(label, 60, y + 54, 475);
+      screen.textAlign = 'right';
+      screen.fillStyle = '#ffdc80';
+      screen.font = `900 74px ${FONT}`;
+      screen.fillText(value, 659, y + 55, 120);
+      screen.textAlign = 'left';
+    }
+    screen.fillStyle = '#ffdc80';
+    const arrowX = 752;
+    const tipY = bottom ? 211 : 180;
+    const baseY = bottom ? 180 : 211;
+    screen.beginPath();
+    screen.moveTo(arrowX, tipY);
+    screen.lineTo(arrowX - 17, baseY);
+    screen.lineTo(arrowX + 17, baseY);
+    screen.closePath();
+    screen.fill();
+    screen.fillStyle = '#fff0d5';
+    screen.font = `900 49px ${FONT}`;
+    screen.fillText(`${inning} 局`, 782, 196, 180);
+    screen.font = `700 32px ${FONT}`;
+    screen.fillText(bottom ? '下半局' : '上半局', 739, 262, 224);
+    screen.fillStyle = '#49625b';
+    screen.fillRect(737, 296, 245, 2);
+    screen.fillStyle = '#fff0d5';
+    screen.fillText('出局', 738, 347);
+    for (let i = 0; i < 3; i++) {
+      screen.fillStyle = i < outs ? '#f2ab59' : '#3f5752';
+      screen.beginPath();
+      screen.arc(842 + i * 46, 347, 13.5, 0, TAU);
+      screen.fill();
+    }
+    map.needsUpdate = true;
+  }
+  setScoreboard();
+  return setScoreboard;
+}
+
+function makeSky(theme, night) {
+  const sky = makeCanvas(1024, 512);
+  const gradient = sky.createLinearGradient(0, 0, 0, 512);
+  gradient.addColorStop(0, theme.sky);
+  gradient.addColorStop(0.29, theme.sky);
+  gradient.addColorStop(0.51, theme.horizon);
+  gradient.addColorStop(1, theme.horizon);
+  sky.fillStyle = gradient;
+  sky.fillRect(0, 0, 1024, 512);
+  if (night) {
+    const random = randomSequence(595);
+    for (let i = 0; i < 240; i++) {
+      const width = random() < 0.1 ? 2 : 1;
+      sky.fillStyle = random() < 0.22 ? '#d2e5eac5' : '#b9dafa74';
+      sky.fillRect(random() * 1024, 35 + random() * 191, width, width);
+    }
+  }
+  const texture = canvasTexture(sky);
+  texture.mapping = THREE.EquirectangularReflectionMapping;
+  return texture;
+}
+
+function addSkyline(ctx, random, night) {
+  const skyline = new GeometryBatch();
+  const facades = night ? [0x2d455e, 0x3d5268, 0x37506d, 0x495d79] : [0x8aaec5, 0x8fa6b4, 0xa8b8bd, 0xc8bcb0, 0x93aeb8];
+  const glass = night ? [0xeec284, 0x93bec5, 0x53728b] : [0x82a5b7, 0xabcddb, 0xbed3db];
+  const windows = night ? ctx.accents : skyline;
+  for (let layer = 0; layer < 2; layer++) {
+    for (let x = -232; x <= 232;) {
+      const width = 6 + random() * 12;
+      const top = 5 + random() * (layer ? 26 : 39) + (Math.abs(x) < 85 ? 6 : 0);
+      const z = (layer ? -183 : -227) - random() * 12;
+      const depth = 5.5 + random() * 5;
+      const color = facades[Math.floor(random() * facades.length)];
+      skyline.box(x, top / 2 - 0.2, z, width, top, depth, color);
+      skyline.box(x, top - 0.15, z, width * 1.035, 0.3, depth + 0.12, tint(color, 0.82));
+      if (random() < 0.61) {
+        const roofHeight = 1 + random() * 4;
+        skyline.box(x - 0.5, top + roofHeight / 2, z - 0.3, width * 0.54, roofHeight, depth * 0.64, color);
+        if (random() < 0.41) skyline.box(x - 0.5, top + roofHeight + 0.95, z - 0.3, 0.16, 1.9, 0.17, color);
+      }
+      const face = z + depth / 2 + 0.027;
+      for (let y = 5.2; y < top - 1.2; y += 3.15) {
+        for (let offset = -width * 0.34; offset < width * 0.4; offset += 2.6) {
+          if (random() < (night ? 0.51 : 0.13)) continue;
+          const left = x + offset;
+          const right = left + 1.18;
+          windows.quad(new THREE.Vector3(left, y, face), new THREE.Vector3(right, y, face),
+            new THREE.Vector3(right, y + 1.17, face), new THREE.Vector3(left, y + 1.17, face),
+            glass[Math.floor(random() * glass.length)]);
+        }
+      }
+      x += width + 1.8 + random() * 5;
+    }
+  }
+  ctx.mesh('遠景天際線', skyline.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true }));
+}
+
+function addClouds(ctx, random) {
+  const clouds = new GeometryBatch();
+  const locations = [[-147, 46, -186], [-81, 71, -228], [-7, 50, -208], [77, 64, -220],
+    [136, 46, -180], [170, 56, -90], [-181, 59, -94], [67, 45, 118], [-115, 52, 86]];
+  for (const [x, y, z] of locations) {
+    for (let i = 0; i < 6; i++) {
+      const px = x + (i - 2.5) * 7 + random() * 5;
+      const py = y + Math.sin(i * Math.PI / 5) * 4 + random() * 2;
+      const pz = z + random() * 5;
+      clouds.add(new THREE.SphereGeometry(1, 9, 6)
+        .scale(7 + random() * 5, 3.8 + random() * 3.7, 5.1 + random() * 3)
+        .translate(px, py, pz), i % 2 ? 0xfff8ec : 0xe1eef2);
+    }
+  }
+  ctx.mesh('晴天積雲', clouds.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
+}
+
+function addDome(ctx, theme) {
+  const { building, accents } = ctx;
+  const panels = new GeometryBatch();
+  const bands = [[1, 22.6], [0.94, 30.5], [0.82, 43], [0.66, 53.2],
+    [0.47, 60.3], [0.25, 64.6], [0, 65.7]];
+  const radius = (angle, r, y) => new THREE.Vector3(Math.sin(angle) * 110 * r, y, -53 - Math.cos(angle) * 111 * r);
+  const count = 48;
+  for (let i = 0; i < count; i++) {
+    const a = i * TAU / count;
+    const b = (i + 1) * TAU / count;
+    const at = ([r, y]) => radius(a, r, y);
+    const bt = ([r, y]) => radius(b, r, y);
+    const rimA = at(bands[0]);
+    const rimB = bt(bands[0]);
+    panels.quad(rimA.clone().setY(0.03), rimB.clone().setY(0.03), rimB, rimA, tint(theme.facade, 0.77));
+    building.beam(rimA.clone().setY(0), rimA, 0.5, theme.facade);
+    for (const y of [17.2, 19.9]) {
+      building.slab(rimA, rimB, y - 0.3, 0.22, 0.49, theme.trim);
+      const paneA = rimA.clone().lerp(rimB, 0.09).setY(y).lerp(new THREE.Vector3(0, y, -53), 0.008);
+      const paneB = rimA.clone().lerp(rimB, 0.91).setY(y).lerp(new THREE.Vector3(0, y, -53), 0.008);
+      accents.slab(paneA, paneB, y + 0.74, 1.48, 0.27, i % 3 === 0 ? 0x97c5d7 : 0x6b9aaf);
+    }
+    for (let j = 0; j < bands.length - 1; j++) {
+      // The retractable skylight leaves the space behind home plate vertically clear.
+      if (j === 3 && Math.abs(i + 0.5 - count / 2) < 3) continue;
+      const p = at(bands[j]);
+      const q = bt(bands[j]);
+      const r = bt(bands[j + 1]);
+      const s = at(bands[j + 1]);
+      const glazing = j === 4 || i % 8 === 2 && j === 2;
+      const color = glazing ? 0x8db4c6 : i % 2 ? 0x577185 : 0x617e91;
+      panels.quad(q, p, s, r, color);
+      building.beam(p, q, j === 0 ? 0.83 : 0.27, j === 0 ? theme.trim : 0x3e5c70);
+      const drop = j === 0 ? 0.75 : 1.5;
+      const chordStart = p.clone().addScaledVector(UP, -drop);
+      const chordEnd = s.clone().addScaledVector(UP, -1.5);
+      if (i % 2 === 0) {
+        building.beam(p, s, 0.34, theme.trim);
+        building.beam(chordStart, chordEnd, 0.34, 0x365a70);
+        const mid = p.clone().lerp(s, 0.5);
+        const lower = chordStart.clone().lerp(chordEnd, 0.5);
+        building.beam(chordStart, mid, 0.16, 0x7095a5);
+        building.beam(lower, s, 0.16, 0x7095a5);
+      }
+    }
+    if (i % 2 === 0) {
+      const lamp = radius(a + 0.065, 0.82, 27.8);
+      const roof = radius(a + 0.065, 0.82, 42.8);
+      building.beam(lamp, roof, 0.1, 0x42647a);
+      const yaw = Math.atan2(-lamp.x, -42 - lamp.z);
+      building.box(lamp.x, lamp.y, lamp.z, 5.1, 0.36, 1.08, 0x304f63, yaw);
+      for (let j = -1; j <= 1; j++) {
+        const offset = j * 1.57;
+        accents.box(lamp.x + offset * Math.cos(yaw), lamp.y - 0.23, lamp.z - offset * Math.sin(yaw),
+          1.4, 0.13, 0.93, 0xe0faff, yaw);
+      }
+    }
+  }
+  ctx.mesh('巨蛋屋面與採光帶', panels.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+}
+
+function addHarbor(ctx, random) {
+  const harbor = new GeometryBatch();
+  const lightGold = 0xf6bb68;
+  const lightBlue = 0x8ad6d6;
+  const containers = [0x448081, 0x8d4d43, 0xae774f, 0x446681, 0x3b6178];
+  harbor.box(0, -0.27, -212, 500, 0.42, 110, 0x243e56);
+  for (let i = 0; i < 380; i++) {
+    const x = -220 + random() * 440;
+    const z = -169 - random() * 90;
+    const width = 0.8 + random() * 7.7;
+    const color = i % 5 === 0 ? 0x926c57 : i % 3 === 0 ? 0x4c7282 : 0x34576a;
+    strokeGround(harbor, new THREE.Vector3(x, 0, z), new THREE.Vector3(x + width, 0, z), 0.1 + random() * 0.24, 0.001, color);
+  }
+  harbor.box(-106, 0.1, -197, 100, 0.5, 16, 0x43576b);
+  harbor.box(119, 0.1, -196, 121, 0.5, 15, 0x43576b);
+
+  for (const x of [-124, -75, 67, 117, 162]) {
+    const height = 22 + random() * 11;
+    const length = 14 + random() * 6;
+    const z = -194 - random() * 9;
+    const side = x < 0 ? 1 : -1;
+    const crane = (offset, y, depth = 0) => new THREE.Vector3(x + side * offset, y, z + depth);
+    const paint = x < 0 ? 0x8e5c54 : 0x597b88;
+    for (const depth of [-1.7, 1.7]) {
+      harbor.beam(crane(-2.8, 0.3, depth), crane(-1.6, height, depth), 0.65, paint);
+      harbor.beam(crane(4.8, 0.3, depth), crane(2.7, height, depth), 0.65, paint);
+      harbor.beam(crane(-1.6, height, depth), crane(length, height, depth), 0.61, paint);
+      harbor.beam(crane(-1.6, height + 6.2, depth), crane(length, height, depth), 0.35, paint);
+      harbor.beam(crane(-2, height - 9, depth), crane(2.7, height, depth), 0.32, paint);
+    }
+    harbor.beam(crane(-1.6, height, -1.7), crane(-1.6, height + 6.2, 1.7), 0.42, paint);
+    harbor.beam(crane(length, height, 0), crane(length, height - 8, 0), 0.08, 0x192e42);
+    harbor.box(x + side * length, height - 8.2, z, 1.7, 0.52, 1.4, paint);
+    ctx.accents.box(x + side * length, height + 0.2, z + 1.85, 0.38, 0.32, 0.4, lightGold);
+    ctx.accents.box(x - side * 1.6, height + 6.38, z, 0.31, 0.36, 0.31, 0xf28571);
+    for (let j = 0; j < 11; j++) {
+      const cargo = crane((j % 6 - 2.5) * 4.6, 1.19 + Math.floor(j / 6) * 1.7, 4.2);
+      harbor.box(cargo.x, cargo.y, cargo.z, 4.5, 1.66, 2.64, containers[j % containers.length]);
+      harbor.box(cargo.x, cargo.y + 0.69, cargo.z + 1.326, 4.3, 0.08, 0.05, 0x394e5c);
+    }
+  }
+
+  const shipZ = -203;
+  harbor.box(26, 1.15, shipZ, 40, 2.2, 8.8, 0x394b60);
+  harbor.box(26, 2.39, shipZ, 40.55, 0.33, 9.04, 0xa45e54);
+  harbor.box(12, 4.25, shipZ, 7.1, 3.6, 7.1, 0x759095);
+  harbor.box(12, 6.36, shipZ, 7.8, 0.8, 6.7, 0x57777f);
+  harbor.box(11.2, 8.2, shipZ, 0.15, 3.4, 0.15, 0x59777f);
+  for (let j = 0; j < 6; j++) {
+    ctx.accents.box(9.3 + j * 1.03, 5.76, shipZ + 3.6, 0.63, 0.58, 0.12, lightGold);
+    harbor.box(20 + j * 4.55, 3.77, shipZ + 1.4, 4.4, 2.4, 3.7, containers[j % containers.length]);
+  }
+  const moon = new THREE.SphereGeometry(3.65, 20, 12).translate(-48, 54, -218);
+  ctx.accents.add(moon, 0xffe6b0);
+  for (let x = -150; x <= 160; x += 13) {
+    if (x > -58 && x < 58) continue;
+    harbor.box(x, 2.2, -187.2, 0.15, 4.4, 0.15, 0x526879);
+    ctx.accents.box(x, 4.52, -187.2, 0.58, 0.28, 0.46, x % 2 ? lightGold : lightBlue);
+  }
+  ctx.mesh('港灣水面、貨輪與橋式起重機', harbor.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true }));
+}
+
+export function createStadium({ theme = 'classic', homeColors, awayColors, homeName = '', awayName = '' } = {}) {
+  const id = Object.hasOwn(THEMES, theme) ? theme : 'classic';
+  const style = THEMES[id];
+  const group = new THREE.Group();
+  group.name = style.name;
+  const random = randomSequence(1959);
+  const textures = new Set();
+  const ctx = {
+    group, textures,
+    building: new GeometryBatch(),
+    playing: new GeometryBatch(),
+    accents: new GeometryBatch(),
+    lambert: new THREE.MeshLambertMaterial({ vertexColors: true }),
+    mesh(name, geometry, material) {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.name = name;
+      group.add(mesh);
+      return mesh;
+    },
+  };
+  const angles = samples(FENCE_SEGMENTS + 1, (i) => (i * 2 / FENCE_SEGMENTS - 1) * FOUL_ANGLE);
+  const outline = sectionEnds(angles);
+  const palettes = [teamPalette(homeColors, [0x629cb1, 0x335c70, 0xe5ba69]),
+    teamPalette(awayColors, [0xc9745f, 0x744d52, 0xebc78a])];
+  const uniforms = { time: { value: 0 }, cheer: { value: 0 } };
+
+  addField(ctx, style, outline, angles);
+  addFence(ctx, style, angles);
+  const seats = addGrandstands(ctx, style, outline, random);
+  addBackstop(ctx, style);
+  addTeamAreas(ctx, style, palettes);
+  addCrowd(ctx, seats, palettes, random, uniforms);
+  const setScoreboard = addScoreboard(ctx, style, palettes, [homeName, awayName]);
+
+  let background;
+  if (id === 'dome') {
+    addDome(ctx, style);
+    addTowers(ctx, style, [[-79, -98, 23], [79, -98, 23], [-48, 1, 22], [48, 1, 22]]);
+    background = new THREE.Color(style.sky);
+  } else {
+    addTowers(ctx, style, [[-80, -112, 31], [80, -112, 31], [-49, 5, 29], [49, 5, 29]]);
+    addSkyline(ctx, random, id === 'night');
+    if (id === 'night') addHarbor(ctx, random);
+    else addClouds(ctx, random);
+    background = makeSky(style, id === 'night');
+    textures.add(background);
+  }
+
+  ctx.mesh('看台與球場設施', ctx.building.geometry(), ctx.lambert);
+  ctx.mesh('內野白線', ctx.playing.geometry(), ctx.lambert).receiveShadow = true;
+  ctx.mesh('燈光、牆頂黃線與標竿', ctx.accents.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true }));
+
+  const sun = new THREE.DirectionalLight(style.sunlight, style.sunPower);
+  sun.name = '球場主光';
+  sun.position.set(id === 'night' ? 31 : -42, id === 'night' ? 59 : 64, -6);
+  sun.target.position.set(0, 0, -22);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  Object.assign(sun.shadow.camera, { left: -31, right: 31, top: 30, bottom: -30, near: 1, far: 127 });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.normalBias = 0.019;
+  sun.shadow.bias = -0.00025;
+  group.add(sun, sun.target, new THREE.HemisphereLight(style.ambient, style.clay, style.ambientPower));
+
+  const fog = new THREE.Fog(style.fog, style.fogNear, style.fogFar);
+  let disposed = false;
+  return {
+    group, sun, background, fog, setScoreboard, blades: ctx.blades,
+    update(dt, t) {
+      const elapsed = Number.isFinite(dt) ? Math.max(0, dt) : 0;
+      uniforms.time.value = Number.isFinite(t) ? t : uniforms.time.value + elapsed;
+      uniforms.cheer.value *= Math.exp(-elapsed * 1.55);
+    },
+    cheer(level) {
+      if (Number.isFinite(level)) {
+        uniforms.cheer.value = Math.max(uniforms.cheer.value, THREE.MathUtils.clamp(level, 0, 1));
+      }
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      const geometries = new Set();
+      const materials = new Set();
+      group.traverse((object) => {
+        if (!object.isMesh) return;
+        if (object.isInstancedMesh) object.dispose();
+        geometries.add(object.geometry);
+        materials.add(object.material);
+      });
+      for (const geometry of geometries) geometry.dispose();
+      for (const material of materials) material.dispose();
+      for (const texture of textures) texture.dispose();
+      sun.shadow.dispose();
+      group.removeFromParent();
+      group.clear();
+    },
+  };
+}

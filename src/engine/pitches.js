@@ -1,0 +1,36 @@
+// 球種：spd=相對最快球速比例，h=橫移(正=投手手臂側)，v=下墜，單位公尺（到本壘時的總位移）
+export const PITCH = {
+  FF: { zh: '四縫線', spd: 0.975, h: 0.1, v: -0.3, color: '#e4572e' },
+  SI: { zh: '伸卡球', spd: 0.96, h: 0.36, v: -0.62, color: '#f2a541' },
+  FC: { zh: '卡特球', spd: 0.93, h: -0.16, v: -0.48, color: '#c0563b' },
+  SL: { zh: '滑球', spd: 0.875, h: -0.36, v: -0.86, color: '#3d8bcd' },
+  ST: { zh: '橫掃球', spd: 0.845, h: -0.68, v: -0.72, color: '#53b3cb' },
+  CU: { zh: '曲球', spd: 0.79, h: -0.28, v: -1.45, color: '#5b7fd1' },
+  CH: { zh: '變速球', spd: 0.87, h: 0.34, v: -0.95, color: '#58a55c' },
+  FS: { zh: '指叉球', spd: 0.89, h: 0.12, v: -1.15, color: '#2f9e8f' },
+  KN: { zh: '蝴蝶球', spd: 0.72, h: 0, v: -0.9, color: '#a7a34b' },
+};
+export const ZONE = { x: 0.25, lo: 0.52, hi: 1.12, midY: 0.82 };
+export const inZone = (x, y) => Math.abs(x) <= ZONE.x && y >= ZONE.lo && y <= ZONE.hi;
+export const REL_Z = -16.5;
+
+// 建立投球軌跡。loc=進壘點，slow=時間放慢倍率
+export function makePitch({ type, velo, loc, lefty, q, slow, rng }) {
+  const P = PITCH[type], arm = lefty ? 1 : -1; // 右投手由捕手視角看在左側(-x)
+  const k = 0.75 + (q / 99) * 0.45;
+  const T = ((Math.abs(REL_Z)) / ((velo / 3.6) * 0.93)) * slow;
+  return {
+    type, velo, T, loc, q,
+    rel: { x: arm * 0.34, y: 1.86 }, bx: arm * P.h * k, by: P.v * k,
+    wob: type === 'KN' ? { a: 0.1, p: rng() * 6.28 } : null,
+  };
+}
+// s = 0..1（>1 為通過本壘後）
+export function pitchPos(p, s, out = {}) {
+  out.x = p.rel.x + (p.loc.x - p.bx - p.rel.x) * s + p.bx * s * s;
+  out.y = p.rel.y + (p.loc.y - p.by - p.rel.y) * s + p.by * s * s;
+  out.z = REL_Z * (1 - s);
+  if (p.wob) { const w = p.wob.a * Math.sin(s * Math.PI) ; out.x += w * Math.sin(s * 9 + p.wob.p); out.y += w * 0.6 * Math.cos(s * 7 + p.wob.p); }
+  if (out.y < 0.04) out.y = 0.04;
+  return out;
+}

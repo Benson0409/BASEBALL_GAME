@@ -1,0 +1,165 @@
+// 選單回歸測試（需要 Chrome 或 Edge）
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const scratch = dirname(fileURLToPath(import.meta.url));
+const browser = process.env.MENUS_TEST_BROWSER ?? [
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+].find(existsSync);
+assert(browser, 'Set MENUS_TEST_BROWSER to a Chromium executable.');
+const moduleURL = source => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
+const read = path => readFile(new URL(path, import.meta.url), 'utf8');
+const [menus, lineup, fixture] = await Promise.all([
+  read('../src/ui/menus.js'), read('../src/ui/lineup.js'), read('./menus-fixtures.mjs'),
+]);
+
+async function reproduce(menusURL, fixtureURL, selected) {
+  const { makeTeam } = await import(fixtureURL);
+  const teams = Array.from({ length: 6 }, (_, i) => makeTeam(i));
+  const key = 'bb.allstar.v1';
+  const report = document.querySelector('output');
+  const check = (condition, detail) => { if (!condition) throw new Error(detail); };
+  const readSaved = () => JSON.parse(localStorage.getItem(key) ?? '[]');
+
+  async function openMenu({ blockStorage = false } = {}) {
+    const frame = document.createElement('iframe');
+    const ready = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+    frame.srcdoc = '<!doctype html><main></main>';
+    document.body.append(frame);
+    await ready;
+    const { createMenus } = await frame.contentWindow.eval(`import(${JSON.stringify(menusURL)})`);
+    const doc = frame.contentDocument;
+    if (blockStorage) Object.defineProperty(frame.contentWindow, 'localStorage', {
+      get() { throw new DOMException('Storage blocked', 'SecurityError'); },
+    });
+    const errors = [];
+    frame.contentWindow.addEventListener('error', event => errors.push(event.message));
+    let match;
+    const menu = createMenus(doc.querySelector('main'), { teams, onStart: config => { match = config; } });
+    menu.showTitle();
+    const button = name => [...doc.querySelectorAll('button')].find(node => node.textContent.trim() === name);
+    const click = name => {
+      const node = button(name);
+      check(node && !node.disabled, `Cannot click ${name}`);
+      node.click();
+    };
+    const input = (label, value) => {
+      const node = [...doc.querySelectorAll('label')].find(node => node.firstChild.textContent === label).querySelector('input');
+      node.value = value;
+      node.dispatchEvent(new frame.contentWindow.Event('input', { bubbles: true }));
+    };
+    return { frame, doc, errors, click, input, button, get match() { return match; } };
+  }
+
+  function saveTeam(view, name) {
+    view.click('全明星隊');
+    view.click('建立球隊');
+    view.click('自動組隊');
+    view.input('隊名', name);
+    view.click('儲存球隊');
+    check(view.doc.querySelector('.mn-saved'), 'Editor did not show the saved-team list');
+  }
+
+  const cases = {
+    async 'menu-controls'() {
+      localStorage.setItem(key, '{invalid json');
+      const original = await openMenu();
+      original.click('全明星隊');
+      check(original.doc.body.textContent.includes('目前無法讀取本機儲存的全明星隊'), 'Invalid JSON was not handled');
+      original.click('回主選單');
+      saveTeam(original, '鏡像對戰');
+      original.click('回主選單');
+      original.click('快速比賽');
+      for (const side of ['客隊', '主隊']) {
+        const select = original.doc.querySelector(`select[aria-label="${side}聯盟"]`);
+        select.value = 'ALLSTAR';
+        select.dispatchEvent(new original.frame.contentWindow.Event('change', { bubbles: true }));
+      }
+      original.click('確認先發名單');
+      original.click('開打');
+      const { away, home } = original.match;
+      check(away.name === '鏡像對戰' && home.name === '鏡像對戰' && away.order !== home.order &&
+        away.order.every((entry, i) => entry.pid === home.order[i].pid), 'Both sides should get independent orders');
+
+      const blocked = await openMenu({ blockStorage: true });
+      blocked.click('全明星隊');
+      blocked.click('建立球隊');
+      blocked.click('自動組隊');
+      blocked.click('移除所選球員');
+      check(blocked.button('儲存球隊').disabled, 'Missing position should disable save');
+      blocked.click('自動組隊');
+      blocked.click('儲存球隊');
+      check(blocked.doc.querySelector('.mn-stars') && blocked.doc.body.textContent.includes('無法寫入本機儲存空間'),
+        'With storage off, the editor should keep the roster and show the failure');
+      check(!original.errors.length && !blocked.errors.length, 'Unexpected browser error');
+      return 'Invalid JSON, blocked storage, missing position and mirror rosters OK';
+    },
+    async 'corrupt-order'() {
+      localStorage.removeItem(key);
+      const original = await openMenu();
+      saveTeam(original, '可用名單');
+      const saved = readSaved();
+      check(saved.length === 1 && saved[0].order.length === 9, 'Need a real saved roster');
+      saved[0].order[0] = null;
+      localStorage.setItem(key, JSON.stringify(saved));
+      const reload = await openMenu();
+      reload.click('全明星隊');
+      reload.click('編輯');
+      check(reload.doc.querySelector('.mn-stars') && !reload.errors.length, 'Editor should open: ' + reload.errors.join());
+      check(/不完整|缺少/.test(reload.doc.body.textContent), 'No repair hint');
+      return { editorOpen: true };
+    },
+    async 'stale-save'() {
+      localStorage.removeItem(key);
+      const a = await openMenu();
+      const b = await openMenu();
+      let change;
+      b.frame.contentWindow.addEventListener('storage', event => { if (event.key === key) change = event.newValue; });
+      saveTeam(a, '甲隊');
+      check(readSaved().map(t => t.name).join() === '甲隊', 'First save failed');
+      for (let i = 0; !change && i < 40; i++) await new Promise(resolve => setTimeout(resolve, 20));
+      check(change && JSON.parse(change)[0].name === '甲隊', 'Second page did not receive the storage event');
+      saveTeam(b, '乙隊');
+      const names = readSaved().map(t => t.name);
+      check(names.join() === '甲隊,乙隊', `Both should survive, got ${names}`);
+      return { firstSave: '甲隊', secondSave: '乙隊', persisted: names };
+    },
+  };
+
+  try {
+    for (const name of selected.length ? selected : ['corrupt-order', 'stale-save', 'menu-controls']) {
+      report.textContent += `${name} ${JSON.stringify(await cases[name]())}\n`;
+    }
+    report.dataset.status = 'reproduced';
+  } catch (error) {
+    report.textContent += error.stack;
+    report.dataset.status = 'failed';
+  }
+}
+
+const menusURL = moduleURL(menus.replace("import './menus.css';", '').replace('./lineup.js', moduleURL(lineup)));
+const html = `<!doctype html><meta charset="utf-8"><output></output><script type="module">
+await (${reproduce})(${JSON.stringify(menusURL)}, ${JSON.stringify(moduleURL(fixture))}, ${JSON.stringify(process.argv.slice(2))});
+</script>`;
+const dir = await mkdtemp(join(scratch, 'review2-browser-'));
+try {
+  const file = join(dir, 'index.html');
+  await writeFile(file, html);
+  const run = spawnSync(browser, [
+    '--headless', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--no-sandbox',
+    `--user-data-dir=${join(dir, 'profile')}`, '--virtual-time-budget=8000', '--dump-dom', pathToFileURL(file).href,
+  ], { encoding: 'utf8', timeout: 25000, windowsHide: true, maxBuffer: 2_000_000 });
+  assert.ifError(run.error);
+  const result = run.stdout?.match(/<output[^>]*>[\s\S]*?<\/output>/)?.[0] ?? run.stderr;
+  assert.match(result, /data-status="reproduced"/);
+  console.log(result.replace(/<\/?output[^>]*>/g, '').trim());
+} finally {
+  assert.equal(dirname(dir), scratch);
+  assert.match(dir.slice(scratch.length + 1), /^review2-browser-[a-z\d]+$/i);
+  await rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 });
+}
