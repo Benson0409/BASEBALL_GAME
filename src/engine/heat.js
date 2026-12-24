@@ -1,10 +1,10 @@
-// 打者九宮格熱區。沒有公開的逐格成績，所以由打者的接觸、力量、左右打與球員代碼推算；同一位球員每場都相同。
+// 打者九宮格熱區。有真實逐區成績就用 p.hz（MLB 官方、日職逐區打擊、中職逐球落點）；樣本不足的球員才由能力值推算。
 import { ZONE } from './pitches.js';
 const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; return h >>> 0; };
 const cache = new WeakMap();
 // 以打者為準：[列 上中下][欄 內角 中間 外角]，值 -1（冷）到 1（熱），九格平均為 0
 export function heatOf(p) {
-  let g = cache.get(p); if (g) return g; const pw = (p.r.pow - 60) / 40, ct = (p.r.con - 60) / 40, v = [];
+  if (p.hz) return p.hz; let g = cache.get(p); if (g) return g; const pw = (p.r.pow - 60) / 40, ct = (p.r.con - 60) / 40, v = [];
   for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
     const n = (hash(`${p.id}/${r}${c}`) % 1000) / 500 - 1, mid = (r === 1 ? 0.35 : 0) + (c === 1 ? 0.35 : 0);
     v.push(n * 0.75 + mid + pw * (c === 0 ? 0.3 : c === 2 ? -0.35 : 0) + pw * (r === 2 ? 0.2 : r === 0 ? -0.1 : 0) + ct * (c === 2 ? 0.3 : 0));

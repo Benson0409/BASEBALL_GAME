@@ -10,9 +10,9 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export function makeRng(seed = (Math.random() * 2 ** 32) >>> 0) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 export const DIFF = {
   // humW=玩家時機容許倍率，pciK=玩家擊球圈倍率（電腦打者不受影響）
-  rookie: { slow: 1.9, timeW: 0.125, humW: 1.5, assist: 0.55, cpuSkill: 0.15, pciK: 1.6, name: '新秀' },
-  pro: { slow: 1.62, timeW: 0.1, humW: 1.45, assist: 0.4, cpuSkill: 0.5, pciK: 1.5, name: '職業' },
-  legend: { slow: 1.32, timeW: 0.08, humW: 1.25, assist: 0.12, cpuSkill: 0.85, pciK: 1.22, name: '傳奇' },
+  rookie: { slow: 1.9, press: 0.6, timeW: 0.125, humW: 1.5, assist: 0.55, cpuSkill: 0.15, pciK: 1.6, name: '新秀' },
+  pro: { slow: 1.62, press: 1, timeW: 0.1, humW: 1.45, assist: 0.4, cpuSkill: 0.5, pciK: 1.5, name: '職業' },
+  legend: { slow: 1.32, press: 1.25, timeW: 0.08, humW: 1.25, assist: 0.12, cpuSkill: 0.85, pciK: 1.22, name: '傳奇' },
 };
 export const WIND = 1.35, RELEASE = 1.1;
 
@@ -63,11 +63,17 @@ export class Match {
   }
 
   // ---- 玩家/電腦指令 ----
+  // 投手壓力：壘上越多人、體力越低，集氣條就跑得越快（電腦與自動投球則是控球變差）
+  pressure() {
+    const b = this.bases, en = this.fld().pitcher.energy, run = (b[1] ? 0.1 : 0) + (b[2] ? 0.15 : 0) + (b[3] ? 0.15 : 0), tired = 0.5 * clamp((0.75 - en) / 0.75, 0, 1), calm = this.calm > 0 ? 0.5 : 1;
+    const why = []; if (b[1] && b[2] && b[3]) why.push('滿壘'); else if (b[2] || b[3]) why.push('得點圈有人'); else if (b[1]) why.push('壘上有人'); if (tired > 0.12) why.push(en < 0.25 ? '體力見底' : '體力下降'); if (calm < 1 && run + tired > 0) why.push('已安撫');
+    return { k: 1 + (run + tired) * calm * this.opts.press, why };
+  }
   throwPitch({ type, x, y, power = 1, acc = 0, out = false }) {
     if (this.phase !== 'set' || this.over) return false; this.lockGhost(); const D = this.fld(), p = this.pitcher(), st = D.pitcher, info = p.p.pitches.find(q => q.t === type) || p.p.pitches[0], { rng } = this;
     const tired = clamp((0.35 - st.energy) / 0.35, 0, 1), P = PITCH[info.t], ctl = p.p.ctl * (1 - tired * 0.3);
-    const hot = this.fire[1 - this.half], base = info.v ? info.v + 2.5 : p.p.velo * P.spd; const velo = Math.round(base * (0.965 + 0.035 * clamp(power, 0, 1.1)) * (1 - tired * 0.045) + gauss(rng) * 0.9 + (hot ? 7 : 0));
-    const e = (hot ? 0.55 : 1) * (this.calm > 0 ? 0.8 : 1) * (0.2 - ctl * 0.0014) * (0.55 + Math.abs(acc) * 1.15 + (power > 1.03 ? 0.4 : 0));
+    const hot = this.fire[1 - this.half], base = info.v ? info.v + 1 : p.p.velo * P.spd; const velo = Math.round(base * (0.965 + 0.035 * clamp(power, 0, 1.1)) * (1 - tired * 0.045) + gauss(rng) * 0.9 + (hot ? 7 : 0));
+    const e = (hot ? 0.55 : 1) * (this.calm > 0 ? 0.8 : 1) * (0.2 - ctl * 0.0014) * (this.humanPitches() ? 1 : 1 + (this.pressure().k - 1) * 0.35) * (0.55 + Math.abs(acc) * 1.15 + (power > 1.03 ? 0.4 : 0));
     const loc = out ? { x: this.batSide() === 'L' ? -0.85 : 0.85, y: 1.1 } : { x: x + gauss(rng) * e + acc * 0.05, y: Math.max(0.08, y + gauss(rng) * e - (acc > 0.6 ? 0.08 : 0)) };
     this.pitch = makePitch({ type: info.t, velo, loc, lefty: p.throws === 'L', q: clamp(info.q * (1 - tired * 0.2) + (hot ? 22 : 0), 10, 120), slow: this.opts.slow, rng }); this.pitch.target = { x, y }; this.pitch.out = out; this.pitch.fire = hot; this.fire[1 - this.half] = false;
     st.energy = Math.max(0, st.energy - (1 / st.cap) * (power > 1.03 ? 1.4 : 1)); D.ps().pitches++; this.pitchNo++; if (this.calm > 0) this.calm--; this.phase = 'windup'; this.pt = 0; this.play.setAnim(this.play.f('P'), 'pitch');

@@ -1,7 +1,7 @@
 // 將引擎狀態擷取成影格，再由影格畫出畫面。即時與重播走同一條路。
 import * as THREE from 'three';
 import { createStadium } from './stadium.js';
-import { Character } from './characters.js';
+import { Character, cadence } from './characters.js';
 import { FX } from './fx.js';
 import { Post, makeEnv } from './post.js';
 import { MOUND } from '../engine/field.js';
@@ -17,6 +17,8 @@ const groundY = (x, z) => { const d = Math.hypot(x - MOUND.x, z - MOUND.z); retu
 export function capture(m, st) {
   const p = m.play, e = [], D = 1 - m.half, live = m.phase === 'live' || (m.phase === 'after' && !!m.contact), hr = p.log.hr;
   for (const f of p.F) e.push({ k: 'f' + D + f.pid, s: D, pid: f.pid, role: f.pos === 'C' ? 'c' : 'f', x: f.x, z: f.z, r: f.pos === 'P' && ['set', 'pitch'].includes(f.anim) ? 0 : f.anim === 'crouch' || f.anim === 'mitt' ? Math.PI : f.rot, a: f.anim, t: f.at, pos: f.pos });
+  // 等球時先舉手套或蹲低，不要球到了才突然變姿勢
+  if (m.phase === 'live' && p.ball.mode === 'free' && !p.holder && p.primary) { const f = p.primary, q = e.find(o => o.pid === f.pid), h = Math.hypot(p.ball.x - f.x, p.ball.z - f.z), y = p.ball.y; if (q && ['ready', 'idle'].includes(q.a)) { if (p.inAir && y > 1.6 && h < 14) { q.a = 'under'; q.r = Math.atan2(p.ball.x - f.x, p.ball.z - f.z); } else if (!p.inAir && y < 1 && h < 6) { q.a = 'low'; q.r = Math.atan2(p.ball.x - f.x, p.ball.z - f.z); } } }
   const bat = p.battery, bs = m.batSide(), bx = bs === 'L' ? 1.08 : -1.08; let swinging = false;
   if (m.phase !== 'over') {
     const swT = st.swingT >= 0 ? m.time - st.swingT : -1;
@@ -28,6 +30,14 @@ export function capture(m, st) {
   const b = m.ballPos({}); let hold = null, hand = 0; if (m.phase === 'set' || m.phase === 'windup') { hold = 'f' + D + p.f('P').pid; hand = m.phase === 'windup' && m.pt > 0.55 ? 1 : 0; } else if (p.holder && p.ball.mode === 'held' && (m.phase === 'live' || m.phase === 'after') && m.live !== undefined && (m.phase === 'live' || m.contact)) { hold = 'f' + D + p.holder.pid; hand = p.holder.anim === 'throw' ? 1 : 0; }
   return { b, hold, hand, e, ph: m.phase, tr: st.trail || 0, col: st.trailCol, t: m.time, fp: !!(m.pitch?.fire && ['windup', 'flight'].includes(m.phase)), fb: m.fire[m.half] || !!(m.contact?.fire && m.phase === 'live') };
 }
+
+// 兩個 60Hz 影格之間補間，螢幕更新率不同步時也不會一頓一頓
+export function lerpFrame(A, B, u) {
+  if (!A || A === B || u >= 1) return B; const L = (a, b) => a + (b - a) * u, far = Math.hypot(B.b.x - A.b.x, B.b.y - A.b.y, B.b.z - A.b.z) > 3.5, b = A.hold !== B.hold || far ? B.b : { x: L(A.b.x, B.b.x), y: L(A.b.y, B.b.y), z: L(A.b.z, B.b.z) };
+  const e = B.e.map((q, i) => { let p = A.e[i]; if (!p || p.k !== q.k || p.role !== q.role) p = A.e.find(o => o.k === q.k && o.role === q.role); if (!p || Math.abs(p.x - q.x) + Math.abs(p.z - q.z) > 3) return q; const d = Math.atan2(Math.sin(q.r - p.r), Math.cos(q.r - p.r)); return { ...q, x: L(p.x, q.x), z: L(p.z, q.z), r: p.r + d * u, t: p.a === q.a && q.t >= p.t ? L(p.t, q.t) : Math.max(0, q.t - (1 - u) / 60) }; });
+  return { ...B, b, e, t: L(A.t, B.t) };
+}
+const W = 11; // 慣性回彈速率
 
 export class View {
   constructor(canvas) {
@@ -57,16 +67,17 @@ export class View {
     this.t += dt; if (this.queue?.length) { const c = this.char(this.queue.shift()); c.group.visible = false; }
     for (const c of this.chars.values()) c.used = false; const bp = this.bp || (this.bp = V()), M = new THREE.Matrix4(); bp.set(F.b.x, F.b.y, F.b.z); let n = 0, holder = null, built = 0; const S = this.apart(F.e), kpx = (innerHeight * this.dpr * 1.75) / (2 * Math.tan((this.cam.fov * Math.PI) / 360));
     for (const [ei, e0] of F.e.entries()) {
-      const e = e0, c = this.char(e), px = S[ei][0], pz = S[ei][1]; c.used = true; const y = groundY(px, pz); c.group.position.set(px, y, pz);
-      if (e.role !== 'd' && !(hideC && e.role === 'c')) { const big = kpx / Math.max(1, Math.hypot(this.cam.position.x - px, this.cam.position.y - 1, this.cam.position.z - pz)), want = c.hi ? big > this.gfx.hi * 0.75 : big > this.gfx.hi; if (want !== c.hi && (c.geos[want ? 1 : 0] || !built++)) c.detail(want); } if (c.rot === undefined || c.snap !== e.a) c.rot = e.r; let d = e.r - c.rot; d = Math.atan2(Math.sin(d), Math.cos(d)); c.rot += d * (1 - Math.exp(-14 * dt)); c.snap = ['swing', 'pitch', 'stance', 'load', 'dive'].includes(e.a) ? e.a : e.a; c.group.rotation.y = c.rot;
-      const reach = e.role === 'c' || e.role === 'f' ? (F.hold ? null : bp) : null; c.apply({ anim: e.a, at: e.t, batSide: e.side, aimY: e.aim, ball: reach, reach: e.role === 'c' ? 2.4 : 2.0, fist: e.fist }); if (F.hold === e.k && (e.role === 'f' || e.role === 'c')) holder = c;
+      const e = e0, c = this.char(e); const [px, pz, dg] = this.follow(c, e, S[ei][0], S[ei][1], dt); c.used = true; const y = groundY(px, pz); c.group.position.set(px, y, pz);
+      if (e.role !== 'd' && !(hideC && e.role === 'c')) { const big = kpx / Math.max(1, Math.hypot(this.cam.position.x - px, this.cam.position.y - 1, this.cam.position.z - pz)), want = c.hi ? big > this.gfx.hi * 0.75 : big > this.gfx.hi; if (want !== c.hi && (c.geos[want ? 1 : 0] || !built++)) c.detail(want); } if (c.rot === undefined) c.rot = e.r; let d = e.r - c.rot; d = Math.atan2(Math.sin(d), Math.cos(d)); c.rot += d * (1 - Math.exp(-({ dive: 26, throw: 22, slide: 24, jump: 20, field: 18, catch: 18 }[e.a] || 13) * dt)); c.group.rotation.y = c.rot;
+      const reach = e.role === 'c' || e.role === 'f' ? (F.hold ? null : bp) : null; c.apply({ anim: e.a, at: e.t, dt: dg, v: c.v, ph: c.ph, batSide: e.side, aimY: e.aim, ball: reach, reach: e.role === 'c' ? 2.4 : 2.0, fist: e.fist }); if (F.hold === e.k && (e.role === 'f' || e.role === 'c')) holder = c;
       if (e.role === 'b' && e.a === 'swing' && e.t > 0.02 && e.t < 0.34) { c.group.updateMatrixWorld(true); this.fx.swoosh(c.batTip(this._b1 ||= V(), 0.86), c.batTip(this._b2 ||= V(), 0.42), F.fb); }
       c.group.visible = !(hideC && e.role === 'c'); if (c.group.visible && n < 19) this.sh.setMatrixAt(n++, M.makeTranslation(px, y + 0.025, pz));
       if (e.a === 'slide' && Math.random() < 0.5) this.fx.dust(e, 1, 0.8); if (e.a === 'dive' && e.t < 0.6 && e.t > 0.25 && Math.random() < 0.5) this.fx.grass(e, 2);
     }
-    for (const c of this.chars.values()) if (!c.used) { c.group.visible = false; c.rot = undefined; }
+    for (const c of this.chars.values()) if (!c.used) { c.group.visible = false; c.rot = undefined; c.lx = undefined; }
     if (holder) { holder.group.updateMatrixWorld(true); F.hand ? holder.throwHand(bp) : holder.gloveHand(bp); }
-    const dist = this.cam.position.distanceTo(bp), R = clamp(dist * 0.0052, 0.055, F.hold ? 0.075 : 0.42); this.ball.position.copy(bp); this.ball.scale.setScalar(R); this.ball.rotation.x += dt * 22; this.ball.rotation.z += dt * 7; if (n < 20 && !F.hold) { const k = clamp(1.1 - bp.y * 0.02, 0.45, 1) * clamp(R * 6, 0.35, 1.6); this.sh.setMatrixAt(n++, M.makeScale(k, 1, k).setPosition(bp.x, 0.035 + groundY(bp.x, bp.z), bp.z)); }
+    this.easeBall(F, bp, dt); this.dropBat(F, dt);
+    const dist = this.cam.position.distanceTo(bp), tanF = Math.tan((this.cam.fov * Math.PI) / 360), R = F.hold ? 0.05 : clamp(dist * tanF * (F.ph === 'flight' ? 0.0125 : 0.0118), 0.046, 0.34); this.ball.position.copy(bp); this.ball.scale.setScalar(R); this.ball.rotation.x += dt * 22; this.ball.rotation.z += dt * 7; if (n < 20 && !F.hold) { const k = clamp(1.1 - bp.y * 0.02, 0.45, 1) * clamp(R * 6, 0.3, 1.3); this.sh.setMatrixAt(n++, M.makeScale(k, 1, k).setPosition(bp.x, 0.035 + groundY(bp.x, bp.z), bp.z)); }
     if (F.fp && (F.ph === 'flight' || F.hand)) for (let i = 0; i < 3; i++) this.fx.spawn({ x: bp.x + (Math.random() - 0.5) * 0.12, y: bp.y + (Math.random() - 0.5) * 0.12, z: bp.z, vx: (Math.random() - 0.5) * 0.8, vy: Math.random() * 0.9, vz: -1.5, g: -1.2, drag: 1, c: new THREE.Color(['#ff5a2a', '#ffb23e', '#fff0a0'][i]), life: 0.25 + Math.random() * 0.3, size: 0.16 + Math.random() * 0.2, a: 0.85 });
     if (F.fb) { const b = F.e.find(e => e.role === 'b'), p = b || (F.ph === 'live' ? { x: bp.x, z: bp.z, y: bp.y } : null); if (p) for (let i = 0; i < 2; i++) this.fx.spawn({ x: p.x + (Math.random() - 0.5) * (b ? 0.9 : 0.2), y: b ? Math.random() * 1.7 : p.y, z: p.z + (Math.random() - 0.5) * (b ? 0.8 : 0.2), vx: 0, vy: b ? 1.6 : 0, vz: 0, g: -1.5, drag: 0.6, c: new THREE.Color(['#ff5a2a', '#ffb23e', '#ffe58a'][(Math.random() * 3) | 0]), life: 0.3 + Math.random() * 0.45, size: b ? 0.1 + Math.random() * 0.14 : 0.4, shape: b ? 1 : 0, a: 0.8 }); }
     this.sh.count = n; this.sh.instanceMatrix.needsUpdate = true; this.fx.setTrail(!!F.tr && !F.hold, F.col || '#ffffff', F.tr === 2 ? 0.95 : 0.6); this.fx.update(dt, this.cam, bp, R * (F.tr === 2 ? 1.6 : 1) * trailScale); this.stad?.update(dt, this.t);
@@ -74,6 +85,30 @@ export class View {
     if (this.shake > 0.001) { this.cam.position.x += (Math.random() - 0.5) * this.shake; this.cam.position.y += (Math.random() - 0.5) * this.shake; this.shake *= Math.exp(-9 * dt); }
     if (this.gfx.post) this.post.render(this.scene, this.cam, this.foc); else this.r.render(this.scene, this.cam); this.perf(dt);
   }
+  // 慣性：引擎裡的起步、急停、接球位移是瞬間的，畫面上用彈簧把落差平順吃掉
+  follow(c, e, x, z, dt) {
+    const same = c.la === e.a && e.t >= c.lt, dg = same ? Math.min(0.1, e.t - c.lt) : Math.min(0.05, dt); c.la = e.a; c.lt = e.t;
+    if (c.lx === undefined) { c.ox = c.oz = c.ux = c.uz = c.vx = c.vz = 0; c.v = 0; c.ph ??= 0; if (e.role === 'r') { const b = this.chars.get('b' + e.k.slice(1) + 'b'); if (b?.group.visible && b.lx !== undefined && Math.hypot(b.lx - x, b.lz - z) < 2.5) { c.adopt(b); c.rot = b.rot; c.ox = b.group.position.x - x; c.oz = b.group.position.z - z; } } }
+    else if (dg > 0.0005) {
+      let dx = x - c.lx, dz = z - c.lz; const d = Math.hypot(dx, dz); if (d > 4) { c.ox = c.oz = c.ux = c.uz = c.vx = c.vz = 0; dx = dz = 0; }
+      else { if (d > 0.1 + 11 * dg) { const k = 1 - Math.min(d, Math.hypot(c.vx, c.vz) * dg) / d; c.ox -= dx * k; c.oz -= dz * k; dx *= 1 - k; dz *= 1 - k; } // 位置跳動
+        const vx = dx / dg, vz = dz / dg; if (c.on) { c.ux += c.vx - vx; c.uz += c.vz - vz; } c.vx = vx; c.vz = vz; const E = Math.exp(-W * dg), px = (c.ux + W * c.ox) * dg, pz = (c.uz + W * c.oz) * dg; c.ux = (c.ux - W * px) * E; c.uz = (c.uz - W * pz) * E; c.ox = (c.ox + px) * E; c.oz = (c.oz + pz) * E; const o = Math.hypot(c.ox, c.oz); if (o > 1.9) { c.ox *= 1.9 / o; c.oz *= 1.9 / o; } }
+      const sp = Math.min(10, Math.hypot(c.vx + c.ux, c.vz + c.uz)); c.v += (sp - c.v) * (1 - Math.exp(-14 * dg)); c.ph += cadence(c.v) * (e.a === 'trot' ? 0.8 : 1) * dg;
+    }
+    c.on = true; c.lx = x; c.lz = z; return [x + c.ox, z + c.oz, dg];
+  }
+  // 球進手套、離手時由原位置滑過去，不瞬移
+  easeBall(F, bp, dt) {
+    const o = (this.bo ||= V()), l = (this.bl ||= V()); if (this.bh !== F.hold && this.bh !== undefined) { o.subVectors(l, bp); if (o.length() > 2.2 || (F.ph === 'flight' && !F.hold) || F.ph === 'set') o.set(0, 0, 0); } this.bh = F.hold; if (o.lengthSq() > 1e-6) { o.multiplyScalar(Math.exp(-22 * dt)); bp.add(o); } l.copy(bp);
+  }
+  // 打者起跑後把球棒甩在地上
+  dropBat(F, dt) {
+    const b = F.e.find(e => e.role === 'b'), q = (this.bt ||= { on: false }); if (!q.g) { q.g = new THREE.Group(); const m = new THREE.MeshStandardMaterial({ color: '#d9a861', roughness: 0.5 }), k = new THREE.MeshStandardMaterial({ color: '#2b2f36', roughness: 0.8 }); const a = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.03, 0.55, 12).translate(0, 0.28, 0), m), h = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.022, 0.42, 10).translate(0, -0.2, 0), k); a.castShadow = h.castShadow = true; q.g.add(a, h); q.g.visible = false; this.scene.add(q.g); }
+    if (b) { q.was = b; q.on = false; const c = this.chars.get(b.k + 'b'); if (c) { q.col = c.look.bat; c.batTip(q.p ||= V(), 0.42); c.bones[13].getWorldQuaternion(q.r ||= new THREE.Quaternion()); } } else if (q.was) { const r = F.e.find(e => e.role === 'r' && e.pid === q.was.pid); q.was = null; if (r && q.p) { q.on = true; q.g.position.copy(q.p); q.g.quaternion.copy(q.r); q.g.children[0].material.color.set(q.col || '#d9a861'); q.v = V(q.p.x < 0 ? -1.3 : 1.3, 1.6, 0.9); q.w = V(3 + Math.random() * 3, 2, 5); } }
+    if (q.on && ['set', 'windup', 'show', 'flight'].includes(F.ph)) q.on = false; q.g.visible = q.on; if (!q.on) return; const y0 = 0.055; if (q.g.position.y > y0 || q.v.y > 0) { q.v.y -= 9.8 * dt; q.g.position.addScaledVector(q.v, dt); q.g.rotateOnWorldAxis(this._x1 ||= V(1, 0, 0), q.w.x * dt); q.g.rotateOnWorldAxis(this._z1 ||= V(0, 0, 1), q.w.z * dt); if (q.g.position.y <= y0) { q.g.position.y = y0; q.v.y = 0; q.a = q.g.quaternion.clone(); const d = V(0, 1, 0).applyQuaternion(q.a); d.y = 0; if (d.lengthSq() < 0.01) d.set(1, 0, 0.2); q.z = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize()); } } else if (q.z) q.g.quaternion.slerp(q.z, 1 - Math.exp(-16 * dt));
+  }
+  // 切鏡（重播、換場）後位置重新起算，不要從上一個鏡頭滑過來
+  cutMotion() { for (const c of this.chars.values()) { c.lx = c.rot = undefined; } this.bh = undefined; if (this.bt) { this.bt.was = null; this.bt.on = false; if (this.bt.g) this.bt.g.visible = false; } }
   // 兩名球員靠太近時稍微分開，避免身體互相穿過
   apart(E) {
     const P = (this._ap ||= []); P.length = 0; for (const e of E) P.push([e.x, e.z]); for (let it = 0; it < 2; it++) for (let i = 0; i < E.length; i++) for (let j = i + 1; j < E.length; j++) { if (E[i].role === 'd') continue; const a = P[i], b = P[j]; let dx = b[0] - a[0], dz = b[1] - a[1], d = Math.hypot(dx, dz); const R = E[i].a === 'cheer' ? 0.66 : 0.74; if (d >= R) continue; if (d < 0.02) { dx = 0.7; dz = 0.7; d = 1; } const k = ((R - Math.min(d, R)) / 2) / d; a[0] -= dx * k; a[1] -= dz * k; b[0] += dx * k; b[1] += dz * k; } return P;

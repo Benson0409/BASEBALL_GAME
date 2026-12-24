@@ -13,7 +13,38 @@ const LV = { MLB: { b: 70, s: 10 }, NPB: { b: 68, s: 10 }, CPBL: { b: 63, s: 10.
 const POSF = { C: [58, 74], SS: [76, 74], '2B': [72, 60], '3B': [68, 74], CF: [76, 68], LF: [62, 60], RF: [66, 74], '1B': [62, 52], DH: [42, 48] };
 const SPDP = { C: 42, SS: 68, '2B': 66, '3B': 54, CF: 76, LF: 62, RF: 62, '1B': 42, DH: 42 };
 
+// ---------- 真實數據（scripts/fetch-data.mjs 收集）----------
+const REAL = Object.fromEntries(['mlb', 'npb', 'cpbl'].map(k => { try { return [k, J(`data/raw/${k}-real.json`)]; } catch { return [k, { bat: {}, pit: {} }]; } }));
+const nk = s => String(s).normalize('NFKC').replace(/[#*＊◎\s・.．·]/g, '').replace(/髙/g, '高').replace(/﨑/g, '崎').replace(/濵|濱/g, '浜').replace(/邊|邉/g, '辺').replace(/澤/g, '沢').replace(/齋|齊|斎/g, '斉').replace(/廣/g, '広').replace(/櫻/g, '桜').replace(/嶋|嶌/g, '島').replace(/眞/g, '真').replace(/瀨/g, '瀬');
+const FAST = new Set(['FF', 'SI', 'FC']), sat = (v, m) => Math.max(-m, Math.min(m, v));
+// 逐區成績 → 熱區。輸入為捕手視角左上到右下；輸出改成打者視角（內角→外角），-1 冷 ~ 1 熱。樣本少的格子向本人平均收縮
+function zones(z, bats, pa) {
+  if (!z) return null; let v, floor;
+  if (Array.isArray(z)) { const f = q => q[1] + 1.6 * q[2], n = z.reduce((a, q) => a + q[0], 0), m = z.reduce((a, q) => a + f(q), 0) / n; if (n < 25) return null; v = z.map(q => (f(q) + m * 22) / (q[0] + 22)); floor = 0.07; }
+  else { if (pa < 60 || z.avg.some(x => x == null)) return null; v = z.avg.map((a, i) => 0.5 * a + 0.5 * z.slg[i]); floor = 0.16; }
+  if (bats !== 'R') v = [0, 3, 6].flatMap(i => [v[i + 2], v[i + 1], v[i]]); // 左打（左右開弓以對右投的左打為準）
+  const m = mean(v), top = Math.max(floor, ...v.map(x => Math.abs(x - m))); return v.map(x => Math.round(((x - m) / top) * 100) / 100);
+}
+const zOf = (list, f) => { const v = list.map(f).filter(x => x != null && Number.isFinite(x)), m = v.length > 3 ? mean(v) : 0, s = v.length > 3 ? sd(v) : 1; return x => (x == null || !Number.isFinite(x) ? null : sat((x - m) / s, 2.6)); };
+// 日職個人守備（規定出賽）：守備率＋每場助殺／刺殺，換算成同守位的標準差
+const npbFld = (() => { const by = {}, out = new Map(); for (const [pos, , nm0, pct, g, po, a] of REAL.npb.fld || []) (by[pos] ||= []).push({ n: nk(nm0.replace(/\(.*/, '')), pct: +pct, r: (pos === '外野手' || pos === '捕手' ? +po : +a) / +g }); for (const L of Object.values(by)) { const a = zOf(L, x => x.pct), b = zOf(L, x => x.r); for (const x of L) out.set(x.n, 0.55 * a(x.pct) + 0.6 * b(x.r) + 0.4); } return out; })();
+function attach(league, t) {
+  const R = REAL[league.toLowerCase()];
+  for (const b of t.batters) { b.x = (league === 'MLB' ? R.bat[b.id.slice(1)] : league === 'NPB' ? R.bat[`${t.id}/${b.name}`] : R.bat[nk(b.name)]) || {}; if (league === 'NPB') b.x.fz = npbFld.get(nk(b.name)); }
+  for (const p of t.pitchers) p.x = (league === 'MLB' ? R.pit[p.id.replace(/\D/g, '')] : league === 'NPB' ? R.pit[`${t.id}/${p.name}`] : R.pit[nk(p.name)]) || null;
+}
+// 投手球種：日職用實際配球，中職用 TrackMan 實測均速（速球／變化球兩類）
+function arsenal(league, p) {
+  let list = (p.pitches?.length ? p.pitches : ['FF', 'SL', 'CH']).map(x => (typeof x === 'string' ? { t: x } : { ...x })); const x = p.x;
+  if (x && league === 'NPB') { const tot = Object.values(x).reduce((a, q) => a + q.n, 0); if (tot >= 40) list = Object.entries(x).filter(([, q]) => q.n / tot > 0.025).sort((a, b) => b[1].n - a[1].n).map(([t, q]) => ({ t, ...q })); }
+  if (x && league === 'MLB') for (const q of list) Object.assign(q, x[q.t] || {}, { v: q.v });
+  if (x && league === 'CPBL') { const f = x.fastball?.v, b = x.breakingball?.v; for (const q of list) q.v = Math.round({ FF: f, SI: f - 1, FC: f - 5, SL: b + 2, ST: b, CU: b - 7, CH: f - 12, FS: f - 11, KN: b - 15 }[q.t]) || undefined; }
+  if (!list.some(q => FAST.has(q.t))) list.unshift({ t: 'FF' }); list = list.slice(0, list.length > 5 && !list.slice(0, 5).some(q => FAST.has(q.t)) ? 6 : 5);
+  return [...list.filter(q => FAST.has(q.t)), ...list.filter(q => !FAST.has(q.t))]; // 速球排在最前面
+}
+
 function buildLeague(league, teams) {
+  teams.forEach(t => attach(league, t));
   const L = LV[league];
   const B = teams.flatMap(t => t.batters.filter(b => b.pa >= 60)), P = teams.flatMap(t => t.pitchers.filter(p => p.ip >= 15));
   const fB = { avg: b => b.avg, iso: b => (b.slg != null && b.avg != null ? b.slg - b.avg : null), hr: b => b.hr / b.pa, bb: b => (b.bb == null ? null : b.bb / b.pa), so: b => (b.so == null ? null : b.so / b.pa), sb: b => (b.sb == null ? null : b.sb / b.pa) };
@@ -22,34 +53,35 @@ function buildLeague(league, teams) {
   const nB = Object.fromEntries(Object.entries(fB).map(([k, f]) => [k, norm(B, f)]));
   const nP = Object.fromEntries(Object.entries(fP).map(([k, f]) => [k, norm(P, f)]));
   const z = (o, k, F, N, n, kk) => { const v = F[k](o); return v == null || !Number.isFinite(v) ? 0 : (shrink(v, n, kk, N[k][0]) - N[k][0]) / N[k][1]; };
+  const XB = teams.flatMap(t => t.batters).filter(b => b.pa >= 60), zE = zOf(XB, b => b.x.max), zR = zOf(XB, b => b.x.brl), zW = {}; { const all = {}; for (const p of teams.flatMap(t => t.pitchers)) if (p.x && league !== 'CPBL') for (const [t, q] of Object.entries(p.x)) if (q.n >= 30) (all[t] ||= []).push(q); for (const t in all) zW[t] = [zOf(all[t], q => q.wh), zOf(all[t], q => (q.rv != null ? q.rv : -q.ba))]; }
   return teams.map(t => {
     const id = i => `${t.id}-${i}`;
     const batters = t.batters.map((b, i) => {
       const n = b.pa || 0, zz = k => z(b, k, fB, nB, n, 120), pos = b.pos || 'DH', h = hash(b.name);
       const base = L.b;
       const con = clamp(base + L.s * (0.95 * zz('avg') - 0.4 * zz('so')));
-      const pow = clamp(base - 4 + L.s * 1.15 * (0.6 * zz('iso') + 0.6 * zz('hr')));
+      const pz = 0.6 * zz('iso') + 0.6 * zz('hr'), ez = b.x.max != null && n >= 40 ? 0.55 * zE(b.x.max) + 0.6 * zR(b.x.brl) : null, pow = clamp(base - 4 + L.s * 1.15 * (ez == null ? pz : 0.62 * pz + 0.38 * ez)); // 長打成績＋實測擊球初速與強勁擊球率
       const eye = clamp(base + L.s * (1.0 * zz('bb') - 0.35 * zz('so')));
       const spd = b.sprint ? clamp(62 + (b.sprint - 27) * 12.5) : clamp(SPDP[pos] + 9 * zz('sb') + (h - 0.5) * 8);
       const adj = L.b - 68;
-      const fld = clamp(POSF[pos][0] + adj + (h - 0.5) * 16 + (b.fldz || 0) * 6);
-      const arm = clamp(POSF[pos][1] + adj + (hash(b.name + 'a') - 0.5) * 18);
+      const fz = b.x.oaa != null ? sat(b.x.oaa * 1.5, 22) : b.x.fz != null ? sat(b.x.fz * 7, 18) : null, fld = clamp(POSF[pos][0] + adj + (fz ?? (h - 0.5) * 12)); // OAA 或守備成績，沒有公開數據才估計
+      const arm = b.x.arm ? clamp(66 + (b.x.arm - 84) * 2.5) : clamp(POSF[pos][1] + adj + (hash(b.name + 'a') - 0.5) * 14), hz = zones(b.x.z, b.bats || 'R', n); // 實測傳球球速
       const prem = { C: 5, SS: 4, CF: 3, '2B': 2, '3B': 1 }[pos] || 0;
       const ovr = clamp(0.34 * con + 0.3 * pow + 0.14 * eye + 0.08 * spd + 0.14 * fld + prem + 2);
       const stat = n ? `${b.avg != null ? b.avg.toFixed(3).replace(/^0/, '') : '-'} ${b.hr ?? 0}轟 ${b.rbi ?? 0}打點` : '本季無一軍成績';
-      return { id: b.id || id('b' + i), name: nm(b.name), en: b.en, num: b.num ?? 0, pos, alt: b.alt || [], bats: b.bats || 'R', throws: b.throws || 'R', ovr, r: { con, pow, eye, spd, fld, arm }, stat, pa: n };
+      return { id: b.id || id('b' + i), name: nm(b.name), en: b.en, num: b.num ?? 0, pos, alt: b.alt || [], bats: b.bats || 'R', throws: b.throws || 'R', ovr, r: { con, pow, eye, spd, fld, arm }, stat, pa: n, ...(hz ? { hz } : {}), ...(b.x.max && n >= 40 ? { ev: [Math.round(b.x.ev * (league === 'MLB' ? 1.609 : 1)), Math.round(b.x.max * (league === 'MLB' ? 1.609 : 1))] } : {}) };
     });
     const pitchers = t.pitchers.map((p, i) => {
       const n = p.ip || 0, zz = k => z(p, k, fP, nP, n, 25), h = hash(p.name);
-      const velo = Math.round(p.veloMax || (league === 'CPBL' ? 146 : 150) + h * 5);
+      const velo = Math.round((league === 'CPBL' && p.x?.fastball?.max) || p.veloMax || (league === 'CPBL' ? 146 : 150) + h * 5);
       const stf = clamp(L.b + L.s * (0.8 * zz('k') - 0.25 * zz('era')) + (velo - (league === 'CPBL' ? 149 : 154)) * 0.5);
       const ctl = clamp(L.b + L.s * (-0.9 * zz('bb') - 0.25 * zz('whip')));
       const sta = p.role === 'SP' ? clamp(72 + Math.min(18, n / 11) + (h - 0.5) * 6) : clamp(34 + h * 14);
       const run = clamp(L.b - L.s * 0.9 * zz('era'));
       const ovr = clamp(0.42 * stf + 0.33 * ctl + 0.25 * run + 3);
-      let list = p.pitches?.length ? p.pitches : ['FF', 'SL', 'CH'];
-      list = list.map(x => (typeof x === 'string' ? { t: x } : x)).slice(0, 5);
-      const pitches = list.map((x, j) => ({ t: x.t, v: x.v, q: clamp(stf + 6 - j * 4 + (hash(p.name + x.t) - 0.5) * 10) }));
+      const list = arsenal(league, p), tot = list.reduce((a, q) => a + (q.n || 0), 0) || 1;
+      // 球質：投手整體三振力為底，再依每種球的實測揮空率與被打成績拉開差距
+      const pitches = list.map((x, j) => { const w = zW[x.t], k = x.n ? x.n / (x.n + (league === 'MLB' ? 120 : 35)) : 0, adj = w && k ? -0.5 + k * (9 * (w[0](x.wh) || 0) + 4 * (w[1](x.rv ?? -x.ba) || 0)) + Math.min(6, (x.n / tot) * 10) - 3 : 6 - j * 4 + (hash(p.name + x.t) - 0.5) * 10; return { t: x.t, v: x.v, q: clamp(stf + adj) }; });
       const stat = n ? `防禦率 ${p.era != null ? p.era.toFixed(2) : '-'} ${Math.floor(n)}局 ${p.so ?? '-'}K${p.sv ? ` ${p.sv}救援` : ''}` : '本季無一軍成績';
       return { id: p.id || id('p' + i), name: nm(p.name), en: p.en, num: p.num ?? 0, pos: 'P', alt: [], bats: p.bats || 'R', throws: p.throws || 'R', ovr, r: { con: 22, pow: 22, eye: 25, spd: 45, fld: clamp(L.b - 6 + h * 12), arm: 72 }, stat, p: { role: p.role, velo, ctl, stf, sta, pitches } };
     });
@@ -111,7 +143,9 @@ function trim(t) {
 
 const out = [];
 for (const [lg, f] of [['CPBL', 'data/raw/cpbl.json'], ['NPB', 'data/raw/npb.json']]) if (fs.existsSync(f)) { const t = J(f).teams; t.forEach(trim); out.push(...buildLeague(lg, t)); }
-out.push(...buildLeague('MLB', mlb()));
+// 原始檔很大不進版控；整理後的 data/raw/mlb.json 才是建置來源
+if (fs.existsSync('scratch/mlb/hit.json')) fs.writeFileSync('data/raw/mlb.json', JSON.stringify({ season: 2026, teams: mlb() }));
+out.push(...buildLeague('MLB', J('data/raw/mlb.json').teams));
 fs.mkdirSync('src/data', { recursive: true });
 fs.writeFileSync('src/data/teams.json', JSON.stringify({ season: '2026', teams: out }));
 for (const lg of ['CPBL', 'NPB', 'MLB']) {
@@ -120,3 +154,5 @@ for (const lg of ['CPBL', 'NPB', 'MLB']) {
   console.log(lg, T.length, '隊', pl.length, '人 | 打', top(p => !p.p), '| 投', top(p => p.p));
   for (const t of T) { const miss = ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'].filter(q => !t.players.some(p => p.pos === q || p.alt.includes(q))); const sp = t.players.filter(p => p.p?.role === 'SP').length; if (miss.length || sp < 4) console.log('  注意', t.name, '缺', miss, 'SP', sp); }
 }
+
+{ const c = lg => { const P = out.filter(t => t.league === lg).flatMap(t => t.players), b = P.filter(p => !p.p); return `${lg} 真實熱區 ${b.filter(p => p.hz).length}/${b.length} 實測初速 ${b.filter(p => p.ev).length}`; }; console.log(['CPBL', 'NPB', 'MLB'].map(c).join(' | ')); }

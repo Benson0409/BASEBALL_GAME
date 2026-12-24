@@ -188,10 +188,12 @@ const K = { // 關鍵影格動畫 [秒, 姿勢]
   field: [[0, P({ hip: [0, 0.4, -0.05], cr: [0.9, 0, 0], hd: [-0.6, 0, 0], hL: [0.05, 0.14, 0.5], hR: [-0.1, 0.24, 0.48], fL: [0.32, 0.04, 0.08], fR: [-0.3, 0.04, -0.02] })], [0.22, P({ hip: [0, 0.52, 0], cr: [0.35, -0.2, 0], hd: [-0.2, 0, 0], hL: [0, 0.8, 0.32], hR: [-0.06, 0.82, 0.28], fL: [0.26, 0.04, 0.12], fR: [-0.26, 0.04, 0] })]],
   catch: [[0, P({ hip: [0, 0.6, 0], cr: [-0.1, 0, 0], hd: [-0.35, 0, 0], hL: [0.12, 1.5, 0.3], hR: [-0.1, 1.25, 0.28], fL: [0.2, 0.04, 0.06], fR: [-0.2, 0.04, 0] })], [0.3, P({ hL: [0.02, 1.0, 0.3], hR: [-0.06, 0.98, 0.28], fL: [0.2, 0.04, 0.06], fR: [-0.2, 0.04, 0] })]],
   throw: [[0, P({ hip: [0, 0.6, -0.04], hr: [0, -0.8, 0], cr: [-0.06, -0.3, 0], hd: [0, 1, 0], hL: [0.05, 1.05, 0.45], hR: [-0.35, 1.12, -0.3], fL: [0.1, 0.12, 0.3], fR: [-0.1, 0.04, -0.15] })], [0.16, P({ hip: [0, 0.54, 0.1], hr: [0, -0.4, 0], cr: [-0.12, -0.35, 0], hd: [0, 0.7, 0], hL: [0.2, 1, 0.5], hR: [-0.34, 1.28, -0.12], fL: [0.08, 0.04, 0.46], fR: [-0.1, 0.05, -0.2] })], [0.25, P({ hip: [0, 0.52, 0.2], hr: [0.1, 0.25, 0], cr: [0.28, 0.35, 0], hd: [-0.2, -0.4, 0], hL: [0.36, 0.8, 0.2], hR: [-0.18, 1.32, 0.6], fL: [0.08, 0.04, 0.46], fR: [-0.14, 0.12, -0.2] })], [0.45, P({ hip: [0, 0.54, 0.24], hr: [0.15, 0.5, 0], cr: [0.5, 0.3, 0], hd: [-0.4, -0.5, 0], hL: [0.4, 0.7, 0.1], hR: [0.18, 0.55, 0.62], fL: [0.08, 0.04, 0.46], fR: [-0.22, 0.2, 0.05] })], [0.8, ready]],
+  under: [[0, P({ hip: [0, 0.57, 0], cr: [-0.06, 0, 0], hd: [-0.5, 0, 0], hL: [0.2, 1.36, 0.34], hR: [-0.18, 1.12, 0.32], fL: [0.22, 0.04, 0.08], fR: [-0.22, 0.04, -0.04] })]],
+  low: [[0, P({ hip: [0, 0.4, -0.05], cr: [0.86, 0, 0], hd: [-0.68, 0, 0], hL: [0.08, 0.16, 0.5], hR: [-0.18, 0.3, 0.44], fL: [0.32, 0.04, 0.08], fR: [-0.3, 0.04, -0.02] })]],
   stretch: [[0, P({ hip: [0, 0.44, 0.12], cr: [0.3, 0.2, 0], hd: [-0.2, 0, 0], hL: [0.16, 0.95, 0.72], hR: [-0.36, 0.8, -0.05], fL: [0.12, 0.04, 0.55], fR: [-0.12, 0.05, -0.32] })], [0.35, P({ hL: [0.05, 0.98, 0.34], hR: [-0.08, 0.95, 0.28] })]],
   tag: [[0, P({ hip: [0, 0.45, 0], cr: [0.7, 0, 0], hd: [-0.4, 0, 0], hL: [0.08, 0.3, 0.62], hR: [-0.3, 0.6, 0.2], fL: [0.28, 0.04, 0.15], fR: [-0.26, 0.04, -0.1] })], [0.4, P({ hL: [0.27, 1.57, 0.12] })]],
-  dive: [[0, P({ hip: [0, 0.48, 0.1], cr: [0.7, 0, 0], hL: [0.2, 0.7, 0.6], fL: [0.12, 0.04, 0.1], fR: [-0.12, 0.05, -0.35] })], [0.16, P({ hip: [0, 0.42, 0.15], hr: [1.15, 0, 0], cr: [0.25, 0, 0], hd: [-0.95, 0, 0], hL: [0.16, 0.58, 0.98], hR: [-0.3, 0.42, 0.7], fL: [0.12, 0.42, -0.42], fR: [-0.12, 0.3, -0.45] })], [0.36, P({ hip: [0, 0.18, 0.2], hr: [1.4, 0, 0], cr: [0.12, 0, 0], hd: [-1.1, 0, 0], hL: [0.14, 0.2, 1.08], hR: [-0.34, 0.12, 0.72], fL: [0.14, 0.16, -0.4], fR: [-0.14, 0.24, -0.38] })], [0.75, P({ hip: [0, 0.18, 0.2], hr: [1.4, 0, 0], cr: [0, 0, 0], hd: [-1.0, 0, 0], hL: [0.19, 0.59, 0.89], hR: [-0.34, 0.1, 0.6], fL: [0.14, 0.12, -0.4], fR: [-0.14, 0.12, -0.38] })], [1.15, P({ hip: [0, 0.34, 0], cr: [0.4, 0, 0], hL: [0.14, 0.9, 0.4], hR: [-0.3, 0.2, 0.3], fL: [0.2, 0.04, 0.2], fR: [-0.16, 0.05, -0.28] })]],
-  jump: [[0, P({ hip: [0, 0.42, 0], cr: [0.3, 0, 0], fL: [0.18, 0.04, 0], fR: [-0.18, 0.04, 0] })], [0.18, P({ hip: [0, 1.12, 0], cr: [-0.1, 0, 0.12], hd: [-0.5, 0, 0], hL: [0.12, 2.14, 0.16], hR: [-0.38, 1.3, 0.1], fL: [0.14, 0.46, -0.1], fR: [-0.12, 0.62, -0.18] })], [0.36, P({ hip: [0, 1.2, 0], cr: [-0.06, 0, 0.16], hd: [-0.5, 0, 0], hL: [0.12, 2.24, 0.12], hR: [-0.4, 1.3, 0.05], fL: [0.14, 0.52, -0.1], fR: [-0.12, 0.7, -0.2] })], [0.62, P({ hip: [0, 0.5, 0], cr: [0.3, 0, 0], hL: [0.12, 1.2, 0.35], hR: [-0.32, 0.8, 0.1], fL: [0.2, 0.04, 0.05], fR: [-0.2, 0.04, 0] })], [0.9, P({ hL: [0.3, 1.66, 0.1] })]],
+  dive: [[0, P({ hip: [0, 0.48, 0.1], cr: [0.7, 0, 0], hL: [0.2, 0.7, 0.6], fL: [0.12, 0.04, 0.1], fR: [-0.12, 0.05, -0.35] })], [0.16, P({ hip: [0, 0.42, 0.15], hr: [1.15, 0, 0], cr: [0.25, 0, 0], hd: [-0.95, 0, 0], hL: [0.16, 0.58, 0.98], hR: [-0.3, 0.42, 0.7], fL: [0.12, 0.42, -0.42], fR: [-0.12, 0.3, -0.45] })], [0.36, P({ hip: [0, 0.18, 0.2], hr: [1.4, 0, 0], cr: [0.12, 0, 0], hd: [-1.1, 0, 0], hL: [0.14, 0.2, 1.08], hR: [-0.34, 0.12, 0.72], fL: [0.14, 0.16, -0.4], fR: [-0.14, 0.24, -0.38] })], [0.62, P({ hip: [0, 0.18, 0.2], hr: [1.4, 0, 0], cr: [-0.04, 0, 0], hd: [-1.05, 0, 0], hL: [0.18, 0.46, 0.95], hR: [-0.34, 0.1, 0.6], fL: [0.14, 0.14, -0.4], fR: [-0.14, 0.18, -0.38] })], [0.84, P({ hip: [0, 0.31, 0.1], hr: [1.0, 0, 0], cr: [0.05, 0, 0], hd: [-0.9, 0, 0], hL: [0.2, 0.72, 0.78], hR: [-0.32, 0.09, 0.52], fL: [0.16, 0.12, -0.36], fR: [-0.15, 0.1, -0.42] })], [1.02, P({ hip: [0, 0.42, 0.04], hr: [0.4, 0, 0], cr: [0.4, 0, 0], hd: [-0.65, 0, 0], hL: [0.2, 0.86, 0.56], hR: [-0.32, 0.26, 0.42], fL: [0.18, 0.05, 0.3], fR: [-0.16, 0.06, -0.38] })], [1.25, P({ hip: [0, 0.55, 0], cr: [0.3, 0, 0], hd: [-0.25, 0, 0], hL: [0.16, 0.98, 0.38], hR: [-0.26, 0.7, 0.28], fL: [0.2, 0.04, 0.16], fR: [-0.18, 0.04, -0.14] })]],
+  jump: [[0, P({ hip: [0, 0.4, 0], cr: [0.34, 0, 0], hd: [-0.5, 0, 0], hL: [0.3, 0.62, -0.02], hR: [-0.34, 0.56, -0.08], fL: [0.18, 0.04, 0.02], fR: [-0.18, 0.04, -0.02] })], [0.08, P({ hip: [0, 0.68, 0], cr: [0.02, 0, 0.04], hd: [-0.55, 0, 0], hL: [0.22, 1.35, 0.3], hR: [-0.36, 0.95, 0.12], fL: [0.17, 0.09, 0], fR: [-0.17, 0.08, -0.02] })], [0.19, P({ hip: [0, 1.06, 0], cr: [-0.1, 0, 0.12], hd: [-0.5, 0, 0], hL: [0.13, 2.08, 0.18], hR: [-0.4, 1.28, 0.06], fL: [0.15, 0.42, -0.12], fR: [-0.13, 0.5, -0.2] })], [0.3, P({ hip: [0, 1.17, 0], cr: [-0.08, 0, 0.17], hd: [-0.5, 0, 0], hL: [0.12, 2.22, 0.13], hR: [-0.42, 1.36, 0.02], fL: [0.15, 0.56, -0.16], fR: [-0.13, 0.7, -0.26] })], [0.41, P({ hip: [0, 1.04, 0], cr: [0.02, 0, 0.12], hd: [-0.4, 0, 0], hL: [0.13, 2.0, 0.2], hR: [-0.42, 1.24, 0.06], fL: [0.17, 0.44, -0.06], fR: [-0.16, 0.5, -0.12] })], [0.53, P({ hip: [0, 0.64, 0], cr: [0.18, 0, 0.03], hd: [-0.25, 0, 0], hL: [0.18, 1.4, 0.34], hR: [-0.4, 0.92, 0.14], fL: [0.2, 0.05, 0.05], fR: [-0.2, 0.06, 0] })], [0.64, P({ hip: [0, 0.43, -0.02], cr: [0.42, 0, 0], hd: [-0.35, 0, 0], hL: [0.2, 0.98, 0.42], hR: [-0.36, 0.62, 0.16], fL: [0.21, 0.04, 0.06], fR: [-0.21, 0.04, 0] })], [0.95, P({ hip: [0, 0.62, 0], hL: [0.3, 1.58, 0.14], hR: [-0.33, 0.7, 0.08], fL: [0.17, 0.04, 0.03], fR: [-0.17, 0.04, 0] })]],
   slide: [[0, P({ hip: [0, 0.4, 0], cr: [-0.3, 0, 0] })], [0.14, P({ hip: [0, 0.17, -0.1], hr: [-0.95, 0, 0], cr: [0.15, 0, 0], hd: [0.75, 0, 0], hL: [0.42, 0.72, -0.35], hR: [-0.44, 0.62, -0.4], fL: [0.08, 0.12, 0.5], fR: [-0.06, 0.1, 0.18] })]],
   mitt: [[0, crouch], [0.08, crouch], [0.5, P({ hip: [0, 0.52, 0], cr: [0.12, 0, 0], hL: [0.05, 0.95, 0.35], hR: [-0.1, 0.95, 0.3], fL: [0.24, 0.04, 0.06], fR: [-0.24, 0.04, 0.06] })], [0.75, P({ hip: [0, 0.58, 0], hr: [0, 0.2, 0], cr: [0.2, 0.2, 0], hL: [0.35, 0.8, 0.1], hR: [-0.14, 1.12, 0.52], fL: [0.2, 0.04, 0.2], fR: [-0.22, 0.04, -0.05] })], [1.3, crouch]],
   out: [[0, stand], [0.35, P({ hip: [0, 0.6, 0], cr: [0.35, 0, 0], hd: [0.4, 0, 0], hL: [0.27, 0.72, 0.02], hR: [-0.27, 0.72, 0.02] })]],
@@ -201,7 +203,18 @@ export const ANIMS = [...Object.keys(K), "run", "trot", "cheer", "lead", "stance
 const lerp = (a, b, t) => a + (b - a) * t;
 function blend(a, b, t, out) { for (const k of ['hip', 'hr', 'cr', 'hd', 'hL', 'hR', 'fL', 'fR']) for (let i = 0; i < 3; i++) out[k][i] = lerp(a[k][i], b[k][i], t); const x = a.bat || b.bat; if (x) { out.bat ||= [0, 0, 0, 0, 0, 0]; const p = a.bat || b.bat, q = b.bat || a.bat; for (let i = 0; i < 6; i++) out.bat[i] = lerp(p[i], q[i], t); } else out.bat = null; out.bunt = (t > 0.5 ? b : a).bunt; return out; }
 const fresh = () => { const o = {}; for (const k of ['hip', 'hr', 'cr', 'hd', 'hL', 'hR', 'fL', 'fR']) o[k] = [0, 0, 0]; o.bat = null; return o; };
-function track(keys, t, out) { let i = 0; while (i < keys.length - 1 && t >= keys[i + 1][0]) i++; if (i >= keys.length - 1) return blend(keys[i][1], keys[i][1], 0, out); const u = (t - keys[i][0]) / (keys[i + 1][0] - keys[i][0]); return blend(keys[i][1], keys[i + 1][1], u * u * (3 - 2 * u), out); }
+// 單調三次曲線：經過每個關鍵姿勢時保持速度，不會「停一下再走」，也不會衝過頭
+const FLAT = ['hip', 'hr', 'cr', 'hd', 'hL', 'hR', 'fL', 'fR'], curves = new WeakMap();
+function curve(keys) {
+  let c = curves.get(keys); if (c) return c; const n = keys.length, T = keys.map(k => k[0]), V = keys.map(k => [...FLAT.flatMap(f => k[1][f]), ...(k[1].bat || [])]), D = V.map(v => v.map(() => 0));
+  for (let i = 1; i < n - 1; i++) for (let j = 0; j < V[i].length; j++) { const h0 = T[i] - T[i - 1], h1 = T[i + 1] - T[i], a = (V[i][j] - V[i - 1][j]) / h0, b = (V[i + 1][j] - V[i][j]) / h1; if (a * b > 0) { const w0 = 2 * h1 + h0, w1 = h1 + 2 * h0; D[i][j] = (w0 + w1) / (w0 / a + w1 / b); } }
+  curves.set(keys, (c = { T, V, D })); return c;
+}
+function track(keys, t, out) {
+  let i = 0; while (i < keys.length - 1 && t >= keys[i + 1][0]) i++; if (i >= keys.length - 1) return blend(keys[i][1], keys[i][1], 0, out);
+  const { T, V, D } = curve(keys), h = T[i + 1] - T[i], u = Math.max(0, (t - T[i]) / h), u2 = u * u, u3 = u2 * u, a = 2 * u3 - 3 * u2 + 1, b = (u3 - 2 * u2 + u) * h, c = 3 * u2 - 2 * u3, d = (u3 - u2) * h, at = j => a * V[i][j] + b * D[i][j] + c * V[i + 1][j] + d * D[i + 1][j];
+  for (let k = 0; k < 8; k++) for (let j = 0; j < 3; j++) out[FLAT[k]][j] = at(k * 3 + j); if (V[i].length > 24 && V[i + 1].length > 24) { out.bat ||= [0, 0, 0, 0, 0, 0]; for (let j = 0; j < 6; j++) out.bat[j] = at(24 + j); } else out.bat = null; out.bunt = (u > 0.5 ? keys[i + 1] : keys[i])[1].bunt; return out;
+}
 
 // 啦啦隊舞步：每 4 拍換一個動作，8 個動作一輪
 const BT = 60 / 132, hop = u => Math.abs(Math.sin(u * Math.PI));
@@ -214,16 +227,20 @@ function dance(t, c, out) {
   return out;
 }
 
+export const cadence = v => 7.6 + Math.min(9, v) * 1.02;
+// 動作銜接時間（秒）：爆發動作要快，移動與待命要柔
+const MIX = { swing: 0.05, bunt: 0.12, pitch: 0.16, throw: 0.1, dive: 0.1, jump: 0.09, slide: 0.12, catch: 0.12, field: 0.14, stretch: 0.14, tag: 0.1, under: 0.26, low: 0.22, mitt: 0.08, load: 0.12, run: 0.18, trot: 0.25, ready: 0.24, idle: 0.3, hold: 0.2, lead: 0.24, stand: 0.26, crouch: 0.26, set: 0.28 };
 function samplePose(a, t, c, out) {
   out.root = null; if (a[0] === 'c' && a[1] === 'e' && a[2] === '_') { blend(stand, stand, 0, out); CELE[a.slice(3)].f(t, out); return out; }
   const breathe = Math.sin(t * 2.6 + c.seed) * 0.012;
   switch (a) {
     case 'run': {
-      const ph = t * 13.5, s = Math.sin(ph), co = Math.cos(ph), foot = (q) => [0, 0.06 + Math.max(0, Math.sin(q + 1.2)) * 0.36, Math.cos(q + 1.2) * 0.4 - 0.05]; blend(stand, stand, 0, out);
-      const L = foot(ph), R = foot(ph + Math.PI); out.hip = [0, 0.6 + Math.abs(co) * 0.055, 0]; out.hr = [0.12, s * 0.16, 0]; out.cr = [0.26, -s * 0.34, 0]; out.hd = [-0.3, s * 0.18, 0]; out.fL = [0.09, L[1], L[2]]; out.fR = [-0.09, R[1], R[2]];
-      const g = (k, x) => [x * (0.3 - Math.abs(k) * 0.05), 0.84 + Math.max(0, k) * 0.2, 0.08 + k * 0.34]; out.hL = g(-Math.cos(ph + 1.2), 1); out.hR = g(-Math.cos(ph + 1.2 + Math.PI), -1); return out;
+      // 步幅與步頻都跟著實際速度走；腳著地時平順後推，離地時抬膝往前
+      const v = c.v ?? 7, ph = c.ph ?? t * 13.5, A = Math.max(0.06, Math.min(0.46, (v * 0.92) / cadence(v))), w = A / 0.42, s = Math.sin(ph) * Math.min(1, w), foot = q => { const l = Math.max(0, Math.sin(q + 1.2)); return [0, 0.05 + l * l * (1.7 - 0.7 * l) * 0.36 * w, Math.cos(q + 1.2) * A - 0.05 * w]; }; blend(stand, stand, 0, out);
+      const L = foot(ph), R = foot(ph + Math.PI); out.hip = [0, 0.6 + (0.5 + 0.5 * Math.cos(2 * ph)) * 0.055 * w + (1 - Math.min(1, w)) * 0.03, 0]; out.hr = [0.12 * w, s * 0.16, 0]; out.cr = [0.08 + 0.18 * w, -s * 0.34, 0]; out.hd = [-0.08 - 0.22 * w, s * 0.18, 0]; out.fL = [0.09, L[1], L[2]]; out.fR = [-0.09, R[1], R[2]];
+      const g = (k0, x) => { const k = k0 * Math.min(1.05, w); return [x * (0.3 - k * k * 0.05), 0.84 - (1 - Math.min(1, w)) * 0.12 + (k + 1) * (k + 1) * 0.05 * w, 0.08 + k * 0.34]; }; out.hL = g(-Math.cos(ph + 1.2), 1); out.hR = g(-Math.cos(ph + 1.2 + Math.PI), -1); return out;
     }
-    case 'trot': { samplePose('run', t * 0.72, c, out); out.cr[0] = 0.05; if (c.fist) { out.hR = [-0.3, 1.75 + Math.sin(t * 9) * 0.1, 0.12]; } return out; }
+    case 'trot': { samplePose('run', t * 0.72, c, out); out.cr[0] = 0.05; out.hd[0] = -0.1; if (c.fist) { out.hR = [-0.3, 1.75 + Math.sin(t * 9) * 0.1, 0.12]; } return out; }
     case 'cheer': { const k = Math.abs(Math.sin(t * 6 + c.seed)); blend(stand, stand, 0, out); out.hip[1] = 0.62 + k * 0.24; out.fL[1] = out.fR[1] = 0.04 + k * 0.22; out.hL = [0.36, 1.72 + k * 0.2, 0.08]; out.hR = [-0.36, 1.72 + k * 0.2, 0.08]; out.hd = [-0.25, Math.sin(t * 4) * 0.2, 0]; return out; }
     case 'lead': { blend(ready, ready, 0, out); out.hip[0] = Math.sin(t * 3 + c.seed) * 0.05; out.hL = [0.34, 0.6, 0.24]; out.hR = [-0.34, 0.6, 0.24]; return out; }
     case 'stance': { blend(stance, stance, 0, out); const w = Math.sin(t * 4.2 + c.seed); out.bat[3] += w * 0.1; out.bat[5] += Math.cos(t * 4.2 + c.seed) * 0.09; out.hip[1] += breathe * 1.6; return out; }
@@ -233,7 +250,7 @@ function samplePose(a, t, c, out) {
     case 'idle': blend(relax, relax, 0, out); out.hip[1] += breathe; return out;
     case 'crouch': blend(crouch, crouch, 0, out); out.cr[0] += breathe; return out;
     case 'set': blend(set, set, 0, out); out.hip[1] += breathe * 0.7; return out;
-    case 'walk': { samplePose('run', t * 0.5, c, out); out.cr[0] = 0.04; out.hd[0] = -0.05; out.hip[1] = 0.62; for (const f of [out.fL, out.fR]) { f[1] = 0.04 + (f[1] - 0.06) * 0.4; f[2] *= 0.7; } for (const h of [out.hL, out.hR]) { h[1] = 0.7; h[2] *= 0.6; } return out; }
+    case 'walk': { samplePose('run', t * 0.5, c, out); out.cr[0] = 0.04; out.hd[0] = -0.05; out.hip[1] = 0.62; for (const f of [out.fL, out.fR]) f[1] = 0.04 + (f[1] - 0.05) * 0.5; for (const h of [out.hL, out.hR]) { h[1] = 0.7; h[2] *= 0.6; } return out; }
     case 'talk': { blend(stand, stand, 0, out); const p = Math.sin(t * 5.3), q = Math.sin(t * 3.1 + 1); out.hL = [0.3, 1.0 + p * 0.1, 0.36]; out.hR = [-0.3, 0.98 + q * 0.14, 0.34]; out.hd = [0.05 + Math.sin(t * 6) * 0.07, q * 0.12, 0]; out.cr = [0.12, q * 0.08, 0]; out.hip[1] += breathe; return out; }
     case 'dance': return dance(t, c, out);
     case 'stand': blend(stand, stand, 0, out); out.hip[1] += breathe; return out;
@@ -242,6 +259,7 @@ function samplePose(a, t, c, out) {
 }
 function mirror(p) { for (const [l, r] of [['hL', 'hR'], ['fL', 'fR']]) { const t = p[l]; p[l] = p[r]; p[r] = t; p[l][0] *= -1; p[r][0] *= -1; } p.hip[0] *= -1; for (const k of ['hr', 'cr', 'hd']) { p[k][1] *= -1; p[k][2] *= -1; } if (p.bat) { p.bat[0] *= -1; p.bat[3] *= -1; } }
 
+const REACH = new Set(['ready', 'under', 'low', 'hold', 'stretch', 'catch', 'field', 'dive', 'jump', 'crouch', 'mitt', 'run']);
 const DOWN = V(0, -1, 0), UP = V(0, 1, 0), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v1 = V(), v2 = V(), v3 = V(), v4 = V(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4();
 // 兩段式 IK；target 與 pole 都在 parent 空間
 function ik(up, lo, len, target, pole) {
@@ -267,7 +285,7 @@ const SWV = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.55, -1.55, 1.9, -1
 function arm(up, lo, target, pole, hull, st, i) {
   const s = up.position; w3.subVectors(target, s); let d = w3.length(); const max = ARM * 1.994; if (d > max) { w3.multiplyScalar(max / d); d = max; } const h = Math.sqrt(Math.max(0, ARM * ARM - (d * d) / 4)), n = wS.copy(w3).normalize(); w4.copy(pole).addScaledVector(n, -pole.dot(n)); if (w4.lengthSq() < 1e-6) w4.set(0, 0, 1).addScaledVector(n, -n.z); w4.normalize();
   let best = 0, bc = 1e9; for (const a of SWV) { w5.copy(w4).applyAxisAngle(n, a).multiplyScalar(h).addScaledVector(w3, 0.5).add(s); const c = hull.depth(w5, 0.055) * 1.3 + hull.depth(w6.lerpVectors(s, w5, 0.72), 0.03) + hull.depth(w6.lerpVectors(w5, target, 0.35), 0.055) + hull.depth(w6.lerpVectors(w5, target, 0.7), 0.055) + Math.abs(a) * 0.006 + Math.abs(a - st[i]) * 0.004; if (c < bc) { bc = c; best = a; } }
-  st[i] = st.on ? st[i] + (best - st[i]) * 0.6 : best; w5.copy(w4).applyAxisAngle(n, st[i]); ik(up, lo, ARM, target, w5);
+  st[i] = st.on ? st[i] + (best - st[i]) * (st.k ?? 0.6) : best; w5.copy(w4).applyAxisAngle(n, st[i]); ik(up, lo, ARM, target, w5);
 }
 
 export class Character {
@@ -289,28 +307,31 @@ export class Character {
   detail(hi) { this.hi = hi; const g = (this.geos[hi ? 1 : 0] ||= buildGeometry({ ...this.spec, hi })); if (this.mesh) { this.mesh.geometry = g; this.line.geometry = g; } return g; }
   // s: {anim, at, batSide, ball(世界座標，可選), aimY, fist}
   apply(s) {
-    const B0 = this.bones, c = { seed: this.seed, fist: s.fist };
+    const B0 = this.bones, c = { seed: this.seed, fist: s.fist, v: s.v, ph: s.ph };
     samplePose(s.anim, s.at, c, this.pose); if (s.anim === 'swing' && this.pose.bat) { const k = Math.max(0, 1 - Math.abs(s.at - 0.14) / 0.1), y = THREE.MathUtils.clamp((s.aimY ?? 0.85) / this.scale, 0.3, 1.35); this.pose.bat[1] = lerp(this.pose.bat[1], y + 0.04, k); this.pose.hip[1] -= k * Math.max(0, 0.75 - y) * 0.35; this.pose.cr[0] += k * Math.max(0, 0.8 - y) * 0.5; }
     const mir = (this.mir = this.role === 'b' ? s.batSide === 'L' : this.lefty); if (mir) mirror(this.pose);
-    { const R = this.pose.root, y = R ? R[0] : 0, f = R ? R[1] : 0, q = 0.72 * this.scale; this.body.rotation.set(f, y, 0, 'YXZ'); this.body.position.set(-Math.sin(y) * Math.sin(f) * q, (R ? R[2] : 0) + q - Math.cos(f) * q, -Math.cos(y) * Math.sin(f) * q); }
+    { const R0 = this.pose.root, n = this.rn ||= [0, 0, 0], q = 0.72 * this.scale; if (s.anim !== this.anim) { this.rp = this.started ? [Math.atan2(Math.sin(n[0]), Math.cos(n[0])), n[1], n[2]] : [0, 0, 0]; this.ru = 0; }
+      this.ru = Math.min(1, (this.ru ?? 1) + (s.dt ?? 0.016) / 0.22); const k = 1 - this.ru * this.ru * (3 - 2 * this.ru); for (let i = 0; i < 3; i++) n[i] = (R0 ? R0[i] : 0) + (this.rp?.[i] || 0) * k; const y = n[0], f = n[1], R = n; this.body.rotation.set(f, y, 0, 'YXZ'); this.body.position.set(-Math.sin(y) * Math.sin(f) * q, (R ? R[2] : 0) + q - Math.cos(f) * q, -Math.cos(y) * Math.sin(f) * q); }
     // 動作切換時短暫混合
-    if (s.anim !== this.anim) { this.anim = s.anim; blend(this.cur, this.cur, 0, this.prev); this.mixT = this.started ? 0 : 1; this.lastAt = s.at; } const dt = Math.max(0, Math.min(0.05, s.at - this.lastAt)); this.lastAt = s.at; this.mixT = Math.min(1, this.mixT + dt / 0.1); this.started = true;
-    let p = this.pose; if (this.mixT < 1) p = blend(this.prev, this.pose, this.mixT, this.cur); else blend(this.pose, this.pose, 0, this.cur);
+    if (s.anim !== this.anim) { this.anim = s.anim; blend(this.cur, this.cur, 0, this.prev); this.mixT = this.started ? 0 : 1; this.lastAt = s.at; } const dt = Math.max(0, Math.min(0.05, s.at - this.lastAt)); this.lastAt = s.at; this.mixT = Math.min(1, this.mixT + dt / (MIX[s.anim] || 0.2)); this.started = true; const kd = s.dt ?? dt; this.sw.k = kd > 0 ? 1 - Math.exp(-34 * kd) : 0.5;
+    let p = this.pose; if (this.mixT < 1) p = blend(this.prev, this.pose, this.mixT * this.mixT * (3 - 2 * this.mixT), this.cur); else blend(this.pose, this.pose, 0, this.cur);
     const hip = B0[0], ch = B0[1]; hip.position.set(...p.hip); hip.rotation.set(p.hr[0], p.hr[1], p.hr[2], 'YXZ'); ch.rotation.set(p.cr[0], p.cr[1], p.cr[2], 'YXZ'); B0[2].rotation.set(p.hd[0], p.hd[1], p.hd[2], 'YXZ');
     hip.updateMatrix(); ch.updateMatrix(); m1.multiplyMatrices(hip.matrix, ch.matrix).invert(); m2.copy(hip.matrix).invert();
     let hL = v5.set(...p.hL), hR = v6.set(...p.hR);
     if (p.bat && this.role === 'b') { const b = B0[13], d = v7.set(p.bat[3], p.bat[4], p.bat[5]).normalize(); b.position.set(p.bat[0], p.bat[1], p.bat[2]); b.quaternion.setFromUnitVectors(UP, d); this.clearBat(b.position, d, p.bunt ? 0.42 : 0.13, m1, hip, ch); const lowIsL = !mir; const a = v5.copy(b.position), e = v6.copy(b.position).addScaledVector(d, p.bunt ? 0.42 : 0.13); if (!lowIsL) { v8.copy(a); a.copy(e); e.copy(v8); } hL = a; hR = e; b.visible = true; b.scale.setScalar(1); }
     else B0[13].scale.setScalar(0.0001);
-    // 接球時手套伸向球
-    if (s.ball && ['ready', 'hold', 'stretch', 'catch', 'field', 'dive', 'jump', 'crouch', 'mitt', 'run'].includes(s.anim)) {
-      this.group.updateMatrixWorld(); v8.copy(s.ball); this.body.worldToLocal(v8); const g = this.lefty ? hR : hL, dist = v8.distanceTo(v7.set(0, 1, 0.1)); const k = THREE.MathUtils.clamp((s.reach ?? 1.7) - dist, 0, 1); if (k > 0) { v7.set(0, 1.1, 0); const mx = 0.72, o = v9.subVectors(v8, v7); if (o.length() > mx) o.setLength(mx); g.lerp(v7.add(o), k); }
-    }
+    // 接球時手套提早伸向球，接到後慢慢收回；位移量做平滑，不會一格就跳過去
+    { const ro = (this.ro ||= V()), kd = s.dt ?? dt, g = this.lefty ? hR : hL, want = v9.set(0, 0, 0); let on = false;
+      if (s.ball && REACH.has(s.anim)) { this.group.updateMatrixWorld(); v8.copy(s.ball); this.body.worldToLocal(v8); const dist = v8.distanceTo(v7.set(0, 1, 0.1)), k = THREE.MathUtils.clamp(((s.reach ?? 1.7) + 1.3 - dist) / 1.5, 0, 1); if (k > 0) { on = true; v7.set(0, 1.1, 0); const o = want.subVectors(v8, v7); if (o.length() > 0.72) o.setLength(0.72); o.add(v7).sub(g).multiplyScalar(k * k * (3 - 2 * k)); } }
+      want.sub(ro); const l = want.length(), mx = (on ? 13 : 6) * kd; want.multiplyScalar(1 - Math.exp(-(on ? 34 : 13) * kd)); if (want.length() > mx) want.setLength(mx); if (l > 1e-5) ro.add(want); g.add(ro); }
     hL.applyMatrix4(m1); hR.applyMatrix4(m1); this.sw.on = this.moving; this.moving = true;
     if (Character.solid) { this.hull.pose(ch, B0[2]); const held = p.bat && this.role === 'b', gl = this.role === 'f' || this.role === 'c', rad = l => (this.role === 'd' ? 0.12 : gl && l !== this.lefty ? 0.085 : 0.062); if (!held) { this.hull.push(hL, rad(true)); this.hull.push(hR, rad(false)); if (this.role === 'd') { const k = 0.15 - hL.x; if (k > 0) hL.x += k; const j = 0.15 + hR.x; if (j > 0) hR.x -= j; } } arm(B0[3], B0[4], hL, pL, this.hull, this.sw, 0); arm(B0[5], B0[6], hR, pR, this.hull, this.sw, 1); }
     else { ik(B0[3], B0[4], ARM, hL, pL); ik(B0[5], B0[6], ARM, hR, pR); }
     v5.set(...p.fL).applyMatrix4(m2); v7.set(0.12, 0.1, 1); ik(B0[7], B0[8], LEG, v5, v7); v6.set(...p.fR).applyMatrix4(m2); v7.set(-0.12, 0.1, 1); ik(B0[10], B0[11], LEG, v6, v7);
-    for (const [t, sh, f, sd] of [[7, 8, 9, 1], [10, 11, 12, -1]]) { q2.copy(hip.quaternion).multiply(B0[t].quaternion).multiply(B0[sh].quaternion).invert(); const air = (sd > 0 ? p.fL[1] : p.fR[1]) > 0.16; q1.setFromEuler(eu.set(air ? 0.5 + p.hr[0] : 0, sd * 0.22 + p.hr[1] * 0.7, 0)); B0[f].quaternion.copy(q2.multiply(q1)); }
+    for (const [t, sh, f, sd] of [[7, 8, 9, 1], [10, 11, 12, -1]]) { q2.copy(hip.quaternion).multiply(B0[t].quaternion).multiply(B0[sh].quaternion).invert(); const a0 = Math.max(0, Math.min(1, ((sd > 0 ? p.fL[1] : p.fR[1]) - 0.07) / 0.2)), air = a0 * a0 * (3 - 2 * a0); q1.setFromEuler(eu.set(air * (0.5 + p.hr[0]), sd * 0.22 + p.hr[1] * 0.7, 0)); B0[f].quaternion.copy(q2.multiply(q1)); }
   }
+  // 接手另一個模型的姿勢（打者變跑者），避免畫面跳一下
+  adopt(o) { blend(o.cur, o.cur, 0, this.cur); this.cur.bat = null; this.anim = ''; this.started = true; this.lastAt = 0; this.sw[0] = o.sw[0]; this.sw[1] = o.sw[1]; }
   // 球棒整支平移，讓握把處的雙手與棒身都在身體外側
   clearBat(pos, d, gap, toChest, hip, ch) {
     if (!Character.solid) return; this.hull.pose(ch, this.bones[2]); const move = V(), rot = new THREE.Quaternion().copy(hip.quaternion).multiply(ch.quaternion);

@@ -14,7 +14,7 @@ const abilityNames = {
   ctl: '控球', stf: '球威', sta: '耐力',
 };
 const pitchNames = {
-  FF: '四縫線', SI: '伸卡', FC: '卡特', SL: '滑球', ST: '橫掃', CU: '曲球', CH: '變速', FS: '指叉', KN: '蝴蝶',
+  FF: '四縫線速球', SI: '伸卡速球', FC: '卡特速球', SL: '滑球', ST: '橫掃', CU: '曲球', CH: '變速', FS: '指叉', KN: '蝴蝶',
 };
 const roleNames = { SP: '先發投手', RP: '後援投手', CL: '終結者' };
 const handNames = { L: '左', R: '右', S: '左右開弓' };

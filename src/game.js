@@ -2,7 +2,7 @@
 import { Match, DT, RELEASE } from './engine/match.js';
 import { PITCH, ZONE } from './engine/pitches.js';
 import { heatOf } from './engine/heat.js';
-import { capture, trailColor } from './render/view.js';
+import { capture, lerpFrame, trailColor } from './render/view.js';
 import { cheerFrame, CHEER_T } from './render/cheer.js';
 import { visitFrame, closerFrame, VISIT_T, CLOSER_T } from './render/shows.js';
 import { celeOf } from './render/celebrate.js';
@@ -15,6 +15,8 @@ const saveSettings = s => { try { const { replay, volume, fielding, superOn, pac
 // 投球節奏：meter=集氣指針速度倍率，wait=兩球之間的停頓倍率
 export const PACE = { slow: { meter: 0.48, wait: 1.8 }, normal: { meter: 0.64, wait: 1.4 }, fast: { meter: 1, wait: 1 } };
 
+// 球打在球棒的哪裡（以打者視角的棒頭、握把與球心上下緣）
+const hitSpot = (r, side) => { if (r.d < 0.34) return '甜蜜點'; const a = r.dx * 0.72, b = r.dy; if (Math.abs(b) > Math.abs(a)) return b > 0 ? '球棒上緣' : '球棒下緣'; return a * (side === 'L' ? 1 : -1) > 0 ? '握把端' : '棒頭端'; };
 export class Game {
   constructor(view, hud, onEnd) { this.v = view; this.h = hud; this.onEnd = onEnd; this.set = loadSettings(); this.active = false; this.mouse = { x: innerWidth / 2, y: innerHeight / 2 }; this.keys = new Set(); this.bind(); }
   start(cfg) {
@@ -72,7 +74,7 @@ export class Game {
       case 'release': st.trail = e.pitch.fire ? 2 : 1; st.trailCol = e.pitch.fire ? '#ff5a2a' : trailColor(e.pitch.type); audio.play('whoosh'); break;
       case 'swing': st.swingT = m.time; audio.play('whoosh'); break;
       case 'contact': { const r = e.res, k = cl((r.ev - 70) / 100, 0.1, 1), p = m.ballPos({}); st.trailCol = r.perfect ? '#ffb23e' : '#ffffff'; st.trail = r.perfect || r.ev > 165 ? 2 : 1; audio.play(r.ev > 95 ? 'hit' : 'tip', k); R.mark('contact', { side: m.batSide(), p: { x: 0, y: m.pitch.loc.y, z: -0.1 }, perfect: r.perfect, ev: r.ev }); v.fx.impact({ x: m.pitch.loc.x, y: m.pitch.loc.y, z: -0.1 }, r.perfect); v.shake = k * 0.16; this.stop = r.perfect ? 0.11 : k > 0.6 ? 0.06 : 0; if (r.perfect || r.fire) { h.zoom(); h.flash(); } if (r.fire) v.fx.burst({ x: 0, y: m.pitch.loc.y, z: -0.1 }, 40, { color: ['#ff5a2a', '#ffb23e', '#fff0a0'], v: [3, 14], life: [0.3, 0.9], size: [0.15, 0.4], g: 1, drag: 3 }); if (r.ev > 130) { audio.cheer(0.45); v.stad.cheer(0.5); }
-        if (r.type !== 'bunt') h.feedback({ title: r.perfect ? '完美擊球！' : m.humanBats() ? `時機${r.timing}` : '擊球數據', rows: [['初速', `${Math.round(r.ev)} km/h`], ['仰角', `${Math.round(r.la)}°`], ['擊中', PITCH[m.pitch.type].zh]] }); this.camK = ''; break; }
+        if (r.type !== 'bunt') h.feedback({ title: r.perfect ? '完美擊球！' : m.humanBats() ? `時機${r.timing}` : '擊球數據', rows: [['初速', `${Math.round(r.ev)} km/h`], ['仰角', `${Math.round(r.la)}°`], ['球種', PITCH[m.pitch.type].zh], ...(m.humanBats() ? [['擊中', hitSpot(r, m.batSide())]] : [])] }); this.camK = ''; break; }
       case 'bounce': audio.play('bounce'); v.fx.dust(b, 6, 0.8); if (st.trail === 2) st.trail = 1; break; case 'wall': audio.play('wall'); v.fx.burst(b, 14, { color: ['#d9c9a0', '#fff'], v: [1, 4], life: [0.3, 0.6] }); v.shake = 0.15; audio.cheer(0.5); break;
       case 'mitt': { audio.play('mitt'); st.trail = 0; const q = m.pitch, sw = m.swingIn; this.past.push({ x: q.loc.x, y: q.loc.y, c: PITCH[q.type].color, n: this.past.length + 1 }); h.feedback({ title: PITCH[q.type].zh, rows: [['球速', `${q.velo} km/h`], ...(sw && m.humanBats() ? [['時機', m.res?.timing || this.miss || '落空']] : [])] }); break; }
       case 'strike': v.fx.ring({ x: m.pitch.loc.x, y: Math.max(0.3, m.pitch.loc.y), z: 0.6 }, '#ff6a4a', 0.7, 0.3); if (e.n < 3) { h.call(e.swung ? '揮空' : '好球', 'sm bad', '', 800); audio.play('strike'); } break; case 'ball': if (e.n < 4) h.call('壞球', 'sm', '', 700); audio.play('ball'); break;
@@ -113,7 +115,7 @@ export class Game {
   }
   visitDone() { const m = this.m, D = 1 - m.half; this.h.toast(`${m.T[D].abbr} 教練暫停：體力 +12%，六球內控球更穩`); }
   endShow() {
-    if (this.mode !== 'show') return; const k = this.show.kind; this.mode = 'play'; this.show = null; this.h.cheer(null); this.h.wipe(); this.v.fx.clear(); this.v.stage?.dim(0); audio.stopSong?.(); this.F = capture(this.m, this.st); this.camK = ''; this.acc = 0;
+    if (this.mode !== 'show') return; const k = this.show.kind; this.mode = 'play'; this.show = null; this.h.cheer(null); this.h.wipe(); this.v.fx.clear(); this.v.stage?.dim(0); audio.stopSong?.(); this.F = capture(this.m, this.st); this.F0 = null; this.camK = ''; this.acc = 0;
     if (k === 'cheer') this.halfCall(); else { this.m.waitT = this.m.pt + 1.6; if (k === 'visit') this.visitDone(); }
   }
   showFrame(dt) {
@@ -129,7 +131,7 @@ export class Game {
   }
   // ---------- 重播 ----------
   beginReplay(clip, done) { this.celOff(); audio.ouen(null); this.mode = 'replay'; this.dir = new ReplayDirector(clip, this.v); this.rdone = done; this.h.call('', '', '', 1); this.h.wipe(); audio.play('replay'); this.v.fx.clear(); this.v.mark.visible = this.v.you.visible = false; this.h.replay(true, clip.label, clip.info.ev ? `初速 ${Math.round(clip.info.ev)} km/h${clip.info.dist > 60 ? `　${Math.round(clip.info.dist)} 公尺` : ''}` : ''); this.h.feedback(null); }
-  endReplay() { if (this.mode !== 'replay') return; this.mode = 'play'; this.dir = null; this.h.replay(false); this.h.wipe(); this.v.fx.clear(); this.camK = ''; const d = this.rdone; this.rdone = null; d?.(); }
+  endReplay() { if (this.mode !== 'replay') return; this.mode = 'play'; this.dir = null; this.h.replay(false); this.h.wipe(); this.v.fx.clear(); this.v.cutMotion?.(); this.camK = ''; const d = this.rdone; this.rdone = null; d?.(); }
   replayFrame(dt) {
     const { F, fire, slow } = this.dir.step(dt); for (const f of fire) { if (f.k === 'contact') { this.v.fx.impact(f.p, f.perfect); this.v.shake = 0.08; audio.play('hit', 0.7); } if (f.k === 'gem') { this.v.fx.ring(f.p, '#7fe3d0', 2.4, 0.8); audio.play('gem'); } if (f.k === 'hr') { this.v.fx.firework({ x: F.b.x, y: F.b.y + 8, z: F.b.z - 12 }); audio.play('firework'); } }
     this.v.draw(F, dt * (slow ? 0.35 : 1), { trailScale: 1.2 }); this.h.clearOv(); if (this.dir?.done) this.endReplay();
@@ -142,8 +144,8 @@ export class Game {
     if (this.introT > 0) { this.introT -= dt; if (this.introT <= 0) { m.hold = this.board; this.h.intro(null); } }
     if (this.pend && (this.pend.t -= dt * this.speed) <= 0) { const p = this.pend; this.pend = null; if (!m.over) return this.beginReplay(p.clip); }
     this.input(dt); if (this.stop > 0) this.stop -= dt; else if (!this.board) { this.acc = Math.min(this.acc + dt * this.speed, 0.14 * this.speed); while (this.acc >= DT && this.mode === 'play') { this.acc -= DT; this.tick(); } if (this.mode !== 'play') return; }
-    if (this.stop > 0 && this.F) { this.camera(dt); v.draw(this.F, dt, { hideC: this.hideC }); this.ui(); return; }
-    if (!this.F) this.F = capture(m, this.st); this.camera(dt); this.markers(); this.fireworks(dt); v.draw(this.F, dt, { hideC: this.hideC }); this.ui();
+    if (this.stop > 0 && this.F) { this.camera(dt); v.draw(this.G || this.F, dt * 0.05, { hideC: this.hideC }); this.ui(); return; }
+    if (!this.F) this.F = capture(m, this.st); this.G = this.board ? this.F : lerpFrame(this.F0, this.F, Math.min(1, this.acc / DT)); this.camera(dt); this.markers(); this.fireworks(dt); v.draw(this.G, dt, { hideC: this.hideC }); this.ui();
     if (m.over && (this.overT -= dt) <= 0) this.finish();
   }
   // 打者應援曲：打席中循環，擊出後收歌換成全場歡呼
@@ -152,7 +154,7 @@ export class Game {
     const m = this.m; if (m.over) { this.celebrate(); return; }
     if (this.bunt && m.humanBats() && m.phase === 'flight' && !m.swingIn && m.pt >= m.pitch.T - m.LEAD) m.swing({ type: 'bunt', pci: this.aim });
     if (m.phase === 'flight' && m.swingIn && m.res === null && !m.swung) this.miss = null; m.step(); if (this.cel && m.phase === 'after' && !this.cel.set) { this.cel.set = true; m.afterT = Math.max(m.afterT, this.cel.sec); } if (m.res?.kind === 'miss') this.miss = m.res.timing + (Math.abs(m.res.u) < 1 ? '，位置偏了' : '');
-    this.F = capture(m, this.st); this.rec.push(this.F);
+    this.F0 = this.F; this.F = capture(m, this.st); this.rec.push(this.F);
   }
   // 勝隊圍在投手丘（再見勝則在本壘）歡呼
   celebrate() {
@@ -163,12 +165,12 @@ export class Game {
   input(dt) {
     const m = this.m; if (m.over) return; this.syncAim();
     if (this.canPitch() && !m.pitcher().p.pitches.some(p => p.t === this.type)) this.type = m.pitcher().p.pitches[0].t; if (!this.canPitch()) this.meter = null;
-    if (this.meter) { const k = this.meter; k.v += k.dir * dt * (k.power ? 1.25 : 1.35) * this.pace().meter; if (k.dir > 0 && k.v >= 1.12) { k.v = 1.12; if (!k.power) k.power = 1.12; k.dir = -1; } if (k.dir < 0 && k.v <= -0.04) this.throwNow(-1); }
+    if (this.meter) { const k = this.meter; k.v += k.dir * dt * (k.power ? 1.25 : 1.35) * this.pace().meter * m.pressure().k; if (k.dir > 0 && k.v >= 1.12) { k.v = 1.12; if (!k.power) k.power = 1.12; k.dir = -1; } if (k.dir < 0 && k.v <= -0.04) this.throwNow(-1); }
     if (m.phase === 'live' && this.manual()) { const K = this.keys, x = (K.has('KeyD') || K.has('ArrowRight') ? 1 : 0) - (K.has('KeyA') || K.has('ArrowLeft') ? 1 : 0), z = (K.has('KeyS') || K.has('ArrowDown') ? 1 : 0) - (K.has('KeyW') || K.has('ArrowUp') ? 1 : 0); if (x || z) this.moved = true; m.play.move = x || z ? { x, z } : null; }
   }
   camera(dt) {
-    const m = this.m, v = this.v; let k; if (m.over) { const a = 0.5 + (this.camA || 0) * 0.16, c = this.party?.cz ?? -18; v.setCam(v.cam.position.clone().set(Math.sin(a) * 9.5, 2.6, c + Math.cos(a) * 9.5), v.look.clone().set(0, 1.9, c), 40); this.hideC = false; return; } const ce = this.cel?.cam && m.phase === 'after' && m.pt > 0.3 && !m.play.hrT && this.F?.e.find(e => e.cel); if (ce) { const fx = Math.sin(ce.r), fz = Math.cos(ce.r), q = m.pt * 0.35 - 0.5, c = this.camK !== 'cel'; this.camK = 'cel'; this.hideC = false; v.foc.set(8, 34, 0.7, 0); v.setCam(v.cam.position.clone().set(ce.x + fx * 4.7 + fz * q, 1.25, ce.z + fz * 4.7 - fx * q), v.look.clone().set(ce.x, 1.12, ce.z), 37, c ? 0 : 8, dt); return; } const live = m.phase === 'live' || (m.phase === 'after' && (this.camK === 'play' || this.camK === 'cel')); k = live ? 'play' : m.humanBats() ? 'bat' : 'pitch'; const cut = k !== this.camK; this.camK = k; this.hideC = k === 'bat';
-    const hr = m.play.hrT && m.play.t > m.play.hrT + 1.3 && this.F.e.find(e => e.fist); if (k === 'play' && hr && m.phase === 'after') { this.trot = false; v.setCam(v.cam.position.clone().set(1.1 - m.pt * 0.35, 1.35, -5.6), v.look.clone().set(0.1, 1.95, 0), 42); return; } if (k === 'play' && hr) { const c = !this.trot; this.trot = true; const fx = Math.sin(hr.r), fz = Math.cos(hr.r); v.setCam(v.cam.position.clone().set(hr.x + fx * 5.2 + fz * 1.6, 1.5, hr.z + fz * 5.2 - fx * 1.6), v.look.clone().set(hr.x, 1.35, hr.z), 38, c ? 0 : 5, dt); return; } this.trot = false; if (k === 'play') { const pr = m.play.primary; v.camPlay(this.F, dt, cut, pr && !m.play.log.hr ? pr : null); } else if (k === 'bat') v.camBat(m.batSide(), dt, cut); else v.camPitch(dt, cut, m.pitcher().throws === 'L');
+    const m = this.m, v = this.v; let k; if (m.over) { const a = 0.5 + (this.camA || 0) * 0.16, c = this.party?.cz ?? -18; v.setCam(v.cam.position.clone().set(Math.sin(a) * 9.5, 2.6, c + Math.cos(a) * 9.5), v.look.clone().set(0, 1.9, c), 40); this.hideC = false; return; } const ce = this.cel?.cam && m.phase === 'after' && m.pt > 0.3 && !m.play.hrT && (this.G || this.F)?.e.find(e => e.cel); if (ce) { const fx = Math.sin(ce.r), fz = Math.cos(ce.r), q = m.pt * 0.35 - 0.5, c = this.camK !== 'cel'; this.camK = 'cel'; this.hideC = false; v.foc.set(8, 34, 0.7, 0); v.setCam(v.cam.position.clone().set(ce.x + fx * 4.7 + fz * q, 1.25, ce.z + fz * 4.7 - fx * q), v.look.clone().set(ce.x, 1.12, ce.z), 37, c ? 0 : 8, dt); return; } const live = m.phase === 'live' || (m.phase === 'after' && (this.camK === 'play' || this.camK === 'cel')); k = live ? 'play' : m.humanBats() ? 'bat' : 'pitch'; const cut = k !== this.camK; this.camK = k; this.hideC = k === 'bat';
+    const hr = m.play.hrT && m.play.t > m.play.hrT + 1.3 && this.F.e.find(e => e.fist); if (k === 'play' && hr && m.phase === 'after') { this.trot = false; v.setCam(v.cam.position.clone().set(1.1 - m.pt * 0.35, 1.35, -5.6), v.look.clone().set(0.1, 1.95, 0), 42); return; } if (k === 'play' && hr) { const c = !this.trot; this.trot = true; const fx = Math.sin(hr.r), fz = Math.cos(hr.r); v.setCam(v.cam.position.clone().set(hr.x + fx * 5.2 + fz * 1.6, 1.5, hr.z + fz * 5.2 - fx * 1.6), v.look.clone().set(hr.x, 1.35, hr.z), 38, c ? 0 : 5, dt); return; } this.trot = false; if (k === 'play') { const pr = m.play.primary; v.camPlay(this.G || this.F, dt, cut, pr && !m.play.log.hr ? pr : null); } else if (k === 'bat') v.camBat(m.batSide(), dt, cut); else v.camPitch(dt, cut, m.pitcher().throws === 'L');
   }
   markers() {
     const m = this.m, p = m.play, v = this.v, on = m.phase === 'live' && p.batted && p.inAir && p.path.apex > 3.5 && p.path.land && p.ball.mode === 'free' && p.path.hr < 0; v.mark.visible = on; if (on) { v.mark.position.set(p.path.land.x, 0.06, p.path.land.z); v.mark.scale.setScalar(1.2 + cl((p.path.bounce - p.pi) / 60, 0, 3)); }
@@ -182,11 +184,11 @@ export class Game {
     const s = `${m.score}|${m.inning}|${m.half}|${m.outs}`; if (s !== this.score) { this.score = s; this.v.stad.setScoreboard({ away: m.score[0], home: m.score[1], inning: m.inning, half: m.half ? 'bottom' : 'top', awayName: m.T[0].abbr, homeName: m.T[1].abbr, outs: m.outs }); }
     if (cam) return this.h.overlay(this.v, null); if (!pre && !(m.phase === 'after' && this.camK !== 'play')) return this.h.overlay(this.v, null); if (m.over || this.introT > 0) return this.h.overlay(this.v, null); const o = { past: this.past }; if (this.set.heat && pre && (bat || pit)) o.heat = { g: heatOf(m.batter()), side: m.batSide(), a: m.phase === 'flight' ? 0.45 : m.phase === 'windup' ? 0.75 : 1 };
     if (bat && pre) {
-      const D = m.opts, ty = this.bunt ? 'bunt' : m.swingIn?.type || 'normal', sw = this.st.swingT >= 0 ? m.time - this.st.swingT : -1; o.pci = { ...this.aim, r: m.reach(ty, true), type: ty, side: m.batSide() === 'L' ? 1 : -1, sw: sw >= 0 ? sw / m.LEAD : -1, hot: m.fire[m.half] };
+      const D = m.opts, ty = this.bunt ? 'bunt' : m.swingIn?.type || 'normal', sw = this.st.swingT >= 0 ? m.time - this.st.swingT : -1; o.pci = { ...this.aim, r: m.reach(ty, true), type: ty, side: m.batSide() === 'L' ? 1 : -1, sw: sw >= 0 ? sw / m.LEAD : -1, hot: m.fire[m.half], tol: 1 / (1 - D.assist * 0.7) };
       // 縮圈在「該按下去」的那一刻剛好合攏並轉綠
       if (D.assist > 0 && m.phase === 'flight' && !m.swingIn) { const T = m.pitch.T, best = T - m.LEAD, from = D.assist > 0.5 ? 0.1 : D.assist > 0.2 ? 0.28 : 0.5, W = D.timeW * D.humW; if (m.pt > T * from && m.pt < best + W) o.hint = { x: m.pitch.loc.x, y: m.pitch.loc.y, k: Math.max(0, (best - m.pt) / (best - T * from)), a: cl((m.pt / T - from) * 6, 0, 1), go: Math.abs(m.pt - best) < W * 0.4 }; }
     }
-    if (pit && m.phase === 'set' && this.type) { const P = PITCH[this.type], arm = m.pitcher().throws === 'L' ? 1 : -1; o.target = { ...this.aim, c: P.color, brk: { x: arm * P.h * 0.55, y: P.v * 0.45 } }; o.meter = this.meter; } o.away = m.batSide() === 'L' ? -1 : 1; if (pit && this.shot && !this.meter) o.shot = this.shot; if (pit && m.phase === 'windup') o.target = { x: m.pitch.target.x, y: m.pitch.target.y, c: PITCH[m.pitch.type].color };
+    if (pit && m.phase === 'set' && this.type) { const P = PITCH[this.type], arm = m.pitcher().throws === 'L' ? 1 : -1; o.target = { ...this.aim, c: P.color, brk: { x: arm * P.h * 0.55, y: P.v * 0.45 } }; o.meter = this.meter; o.press = m.pressure(); } o.away = m.batSide() === 'L' ? -1 : 1; if (pit && this.shot && !this.meter) o.shot = this.shot; if (pit && m.phase === 'windup') o.target = { x: m.pitch.target.x, y: m.pitch.target.y, c: PITCH[m.pitch.type].color };
     this.h.overlay(this.v, o);
   }
   finish() {

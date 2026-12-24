@@ -1,5 +1,6 @@
 // 重播：循環影格緩衝 + 導演（依事件自動剪接機位與慢動作）
 import { Vector3 } from 'three';
+import { lerpFrame } from './render/view.js';
 const V = (x, y, z) => new Vector3(x, y, z), cl = (v, a, b) => Math.max(a, Math.min(b, v));
 export class Recorder {
   constructor(sec = 24) { this.max = sec * 60; this.f = []; this.base = 0; this.marks = {}; }
@@ -19,9 +20,9 @@ export class ReplayDirector {
     this.si = 0; this.i = S[0].a; this.cut = true; this.done = false; this.fired = new Set(); this.t = 0;
   }
   step(dt) {
-    const s = this.segs[this.si]; this.i += dt * 60 * s.sp; this.t += dt; if (this.i >= s.b) { this.si++; if (this.si >= this.segs.length) { this.done = true; this.i = s.b; } else { this.i = Math.max(this.segs[this.si].a, this.segs[this.si].cam === s.cam && !this.segs[this.si].jump ? s.b : this.segs[this.si].a); this.cut = this.segs[this.si].cam !== s.cam || !!this.segs[this.si].jump; if (this.cut) { this.v.fx.clear(); for (const m of this.c.fxs) if (m.i >= this.i) this.fired.delete(m); } } }
-    const F = this.c.frames, i0 = cl(Math.floor(this.i), 0, F.length - 1), i1 = Math.min(F.length - 1, i0 + 1), u = this.i - i0, A = F[i0], Bf = F[i1], b = A.hold || Bf.hold ? A.b : { x: A.b.x + (Bf.b.x - A.b.x) * u, y: A.b.y + (Bf.b.y - A.b.y) * u, z: A.b.z + (Bf.b.z - A.b.z) * u }; const e = A.e.map(p => { const q = Bf.e.find(o => o.k === p.k && o.role === p.role); return q && q.a === p.a ? { ...p, x: p.x + (q.x - p.x) * u, z: p.z + (q.z - p.z) * u, t: p.t + (q.t - p.t) * u } : p; });
-    const fire = this.c.fxs.filter(m => !this.fired.has(m) && m.i <= this.i && m.i > this.i - 8); fire.forEach(m => this.fired.add(m)); const cam = this.segs[Math.min(this.si, this.segs.length - 1)].cam; this.camera(cam, { ...A, b }, dt, this.cut); this.cut = false; return { F: { ...A, b, e }, fire, slow: s.sp < 0.6 };
+    const s = this.segs[this.si]; this.i += dt * 60 * s.sp; this.t += dt; if (this.i >= s.b) { this.si++; if (this.si >= this.segs.length) { this.done = true; this.i = s.b; } else { this.i = Math.max(this.segs[this.si].a, this.segs[this.si].cam === s.cam && !this.segs[this.si].jump ? s.b : this.segs[this.si].a); this.cut = this.segs[this.si].cam !== s.cam || !!this.segs[this.si].jump; if (this.cut) { this.v.fx.clear(); this.v.cutMotion?.(); for (const m of this.c.fxs) if (m.i >= this.i) this.fired.delete(m); } } }
+    const F = this.c.frames, i0 = cl(Math.floor(this.i), 0, F.length - 1), i1 = Math.min(F.length - 1, i0 + 1), u = this.i - i0, G = lerpFrame(F[i0], F[i1], u);
+    const fire = this.c.fxs.filter(m => !this.fired.has(m) && m.i <= this.i && m.i > this.i - 8); fire.forEach(m => this.fired.add(m)); const cam = this.segs[Math.min(this.si, this.segs.length - 1)].cam; this.camera(cam, G, dt, this.cut); this.cut = false; return { F: G, fire, slow: s.sp < 0.6 };
   }
   camera(k, F, dt, cut) {
     const v = this.v, b = F.b, w = this.t;
