@@ -1,10 +1,10 @@
 // 無畫面自動對戰：驗證規則不變量並統計平衡
 import fs from 'node:fs';
 import { Match, makeRng } from '../src/engine/match.js';
-import { autoLineup } from '../src/ui/lineup.js'; import { SKILLS } from '../src/engine/skills.js';
+import { autoLineup } from '../src/ui/lineup.js'; import { SKILLS } from '../src/engine/skills.js'; import { initSignatures } from '../src/engine/signature.js';
 const N = +(process.argv[2] || 40), seed0 = +(process.argv[3] || 1), inn = +(process.argv[4] || 9), diff = process.argv[5] || 'pro', skills = process.argv[6] === 'skills'; // 第六個參數 skills＝特殊能力大亂鬥
 const teams = JSON.parse(fs.readFileSync(new URL('../src/data/teams.json', import.meta.url))).teams;
-const S = { g: 0, pa: 0, ab: 0, h: 0, d: 0, t: 0, hr: 0, bb: 0, so: 0, r: 0, sb: 0, cs: 0, dp: 0, gem: 0, err: 0, pitches: 0, timeouts: 0, hw: 0, tie: 0, labels: {}, foul: 0, sw: 0, miss: 0 }; const bad = [];
+initSignatures(teams); const S = { g: 0, pa: 0, ab: 0, h: 0, d: 0, t: 0, hr: 0, bb: 0, so: 0, r: 0, sb: 0, cs: 0, dp: 0, gem: 0, err: 0, pitches: 0, timeouts: 0, hw: 0, tie: 0, labels: {}, foul: 0, sw: 0, miss: 0 }; const bad = [];
 const K = {}, track = m => { let used = []; const end = (r, all = true) => { const hold = all ? [] : used.filter(id => SKILLS[id].t === 'b' && m.sk.b === id); for (const id of used.filter(id => !hold.includes(id))) { const q = K[id]; if (r?.type === 'hr') q.hr++; else if (r?.type === 'hit') q.h++; else if (r?.outs) q.o++; else q.x++; q.r += r?.runs || 0; } used = hold; }; m.on(e => { if (e.k === 'skill') { (K[e.id] ||= { n: 0, h: 0, hr: 0, o: 0, x: 0, r: 0 }).n++; used.push(e.id); } if (e.k === 'so') end({ outs: 1 }); if (e.k === 'result') end(e.r); if (e.k === 'next' || e.k === 'half') end(null, false); }); };
 const t0 = Date.now();
 for (let g = 0; g < N; g++) {

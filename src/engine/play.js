@@ -31,6 +31,8 @@ export function alignment(def, batterSide) {
   return o;
 }
 
+// 大範圍接球技：半徑、能接的最高高度（公尺）
+const BIG = { glove: [8, 9], stretch: [13, 7], pile: [6, 15] };
 export class Play {
   // fielders: {pos:{pid,r,throws}}, runners:[{pid,r,base}] base 0=打者
   constructor({ rng, fielders, spots, runners, outs, opts, emit }) {
@@ -54,39 +56,47 @@ export class Play {
     this.ball.mode = 'free'; this.inAir = true; this.log.dist = this.path.dist; this.log.path = this.path;
     for (const f of this.F) f.react = (OF[f.pos] ? 0.5 : f.pos === 'P' ? 0.5 : f.pos === 'C' ? 0.6 : 0.42) - f.r.fld * 0.0014 + this.rng() * 0.08;
     if (this.opts.confuse) this.scatter(p0, this.opts.confuse);
+    if (this.opts.scare) this.scare(this.opts.scare);
     if (bunt) for (const p of ['1B', '3B', 'P', 'C']) this.f(p).react *= 0.6;
     this.assign(); if (this.opts.askDive && !bunt) this.offerDive();
     const P = this.path, q = this.primary, on = b => this.R.some(r => r.start === b); // 內野高飛必死球：到最高點時宣告
     if (!bunt && this.outs < 2 && on(1) && on(2) && P.bounce * DT > 2.1 && P.fair === true && P.foulAt < 0 && q && !OF[q.pos] && q.plan?.air && q.plan.mode === 'stand' && q.plan.slack > 0.8) { let i = 0; while (i < P.n - 1 && P.pts[i * 3 + 1] < P.apex) i++; this.iflyAt = i; }
   }
+  // 老大氣場：內野手腿軟；召喚大青蛙：落點附近的人被震倒
+  scare({ id, pw }) {
+    if (id === 'boss') for (const f of this.F) if (!OF[f.pos] && f.pos !== 'C') { f.react += 1.5 * pw + this.rng() * 0.3; f.stun = f.react; }
+    if (id === 'frog') { const L = this.path.land || { x: 0, z: -40 }, a = clamp(angOf(L.x, L.z), -0.7, 0.7), r = clamp(hyp(L.x, L.z), 34, fenceDist(a) - 9); this.frog = { x: Math.sin(a) * r, z: -Math.cos(a) * r }; for (const f of this.F) if (f.pos !== 'C' && f.pos !== 'P' && hyp(f.x - this.frog.x, f.z - this.frog.z) < 26 * pw) { f.react += 1.6 * pw; f.stun = f.react; } }
+  }
   // 一球變五球：四顆假球往旁邊飛，每個守備員先追錯
   scatter(p0, v) {
     this.fakes = [-0.42, -0.2, 0.22, 0.45].map((a, i) => { const k = 0.82 + this.rng() * 0.3, c = Math.cos(a), s = Math.sin(a), P = flyPath(p0, [(v[0] * c - v[2] * s) * k, v[1] * (0.8 + this.rng() * 0.5) + 1.5 + i, (v[0] * s + v[2] * c) * k], { sec: 5 }); return { P, x: P.land?.x ?? 0, z: P.land?.z ?? -30 }; });
-    for (const f of this.F) { f.react += 0.8 + this.rng() * 0.45; f.deco = [...this.fakes].sort((a, b) => hyp(a.x - f.x, a.z - f.z) - hyp(b.x - f.x, b.z - f.z))[0]; }
+    for (const f of this.F) { f.react += (0.8 + this.rng() * 0.45) * (this.opts.scare?.pw || 1); f.deco = [...this.fakes].sort((a, b) => hyp(a.x - f.x, a.z - f.z) - hyp(b.x - f.x, b.z - f.z))[0]; }
   }
   // ---- 守備特殊能力 ----
-  skillNo(id) {
+  skillNo(id, S) {
     const b = this.ball, free = b.mode === 'free', L = this.live(); if (this.done || this.endT || this.outs >= 3) return '這球已經結束'; if (id === 'undo') return this.t < 0.35 ? '等球飛出去' : this.log.hr && this.hrT && this.t > this.hrT + 2.8 ? '太晚了' : ''; if (this.log.hr) return '已經飛出場了'; if (this.foulOut) return '這是界外球';
-    if (id === 'gum') return L.some(r => r.goal > r.s + 0.02 || r.delay > 0) ? '' : '沒有人在跑'; if (id === 'express') return ''; if (!free) return '球已經被接住'; if (this.t < 0.2) return '等球飛出去';
-    if (id === 'warp') return !this.inAir && !isFair(b.x, b.z) ? '這是界外球' : ''; if (id === 'heavy') return this.inAir && b.y > 2.2 ? '' : '球已經落地'; if (id === 'glove') return this.bigPlan() ? '' : '離球太遠'; return '';
+    if (id === 'swap' && L.some(r => r.goal > r.s + 0.02 && r.s > Math.floor(r.s) + 0.08)) return ''; if (id === 'swap') return '沒有人在跑'; if (id === 'gum') return L.some(r => r.goal > r.s + 0.02 || r.delay > 0) ? '' : '沒有人在跑'; if (id === 'express') return ''; if (!free) return '球已經被接住'; if (this.t < 0.2) return '等球飛出去';
+    if (id === 'warp') return !this.inAir && !isFair(b.x, b.z) ? '這是界外球' : ''; if (id === 'heavy' || id === 'wall') return id === 'wall' && !isFair(b.x, b.z) ? '這是界外球' : this.inAir && b.y > 2.2 ? '' : '球已經落地'; if (BIG[id]) return this.bigPlan(id, S?.pw) ? '' : '離球太遠'; return '';
   }
-  skill(id) {
-    const b = this.ball; let who = this.holder || this.primary || this.f('P'); this.sk = id; if (this.dive1?.st === 'ask') { this.dive1.st = 'no'; this.emit({ k: 'divepick', yes: false, pid: this.dive1.f.pid }); }
+  skill(id, S) {
+    const b = this.ball, pw = S?.pw || 1; this.S = S; let who = this.holder || this.primary || this.f('P'); this.sk = id; if (this.dive1?.st === 'ask') { this.dive1.st = 'no'; this.emit({ k: 'divepick', yes: false, pid: this.dive1.f.pid }); }
     if (id === 'undo') { this.undone = true; this.log.foul = true; this.log.caught = this.log.hr = false; this.done = true; this.emit({ k: 'undo' }); }
-    else if (id === 'gum') { for (const r of this.live()) { r.delay = Math.max(r.delay, 2.3); r.v = 0; r.over = 0; } this.gumT = this.t + 2.3; }
-    else if (id === 'express') { this.fast = true; for (const f of this.F) { f.arm *= 3; f.spd *= 1.5; f.react = Math.min(f.react, 0.05); f.busy = Math.min(f.busy, 0.12); } if (b.mode === 'free') this.assign(); }
-    else if (id === 'heavy') { const P = this.path, i = Math.min(this.pi, P.n - 2), a = at(P, i, {}), c = at(P, i + 1, {}); this.path = flyPath({ x: b.x, y: b.y, z: b.z }, [(c.x - a.x) * HZ * 0.14, -11, (c.z - a.z) * HZ * 0.14], { batted: true, sec: 8 }); this.pi = 0; this.iflyAt = undefined; this.log.dist = this.path.dist; for (const r of this.live()) r.max *= 0.5; this.heavyT = this.t; this.assign(); }
-    else if (id === 'glove') { this.big = this.bigPlan(); this.assign(); who = this.big.f; this.gloveF = who.pid; }
+    else if (id === 'gum') { for (const r of this.live()) { r.delay = Math.max(r.delay, 2.3 * pw); r.v = 0; r.over = 0; } this.gumT = this.t + 2.3 * pw; }
+    else if (id === 'swap') { this.swapped = []; for (const r of this.live()) { const n = Math.floor(r.s + 1e-3), k = r.s - n; if (r.goal > r.s && k > 0.05) { this.swapped.push({ pid: r.pid, x: r.x, z: r.z }); r.s = n + Math.min(k, 0.06); r.v = 0; r.delay = Math.max(r.delay, 0.35 * pw); r.over = 0; this.placeRunner(r); } } this.swapT = this.t; }
+    else if (id === 'wall') { const P = this.path, i = Math.min(this.pi, P.n - 2), a = at(P, i, {}), c = at(P, i + 1, {}), vx = (c.x - a.x) * HZ, vz = (c.z - a.z) * HZ, l = hyp(vx, vz) || 1; this.wall = { x: b.x + (vx / l) * 1.2, z: b.z + (vz / l) * 1.2, r: Math.atan2(vx, vz), h: Math.max(10, b.y + 3), t: this.t }; this.path = flyPath({ x: b.x, y: b.y, z: b.z }, [-vx * 0.22, -2, -vz * 0.22], { batted: true, sec: 8 }); this.pi = 0; this.iflyAt = undefined; this.log.dist = this.path.dist; this.assign(); }
+    else if (id === 'express') { this.fast = true; for (const f of this.F) { f.arm *= 1 + 2 * pw; f.spd *= 1 + 0.5 * pw; f.react = Math.min(f.react, 0.05); f.busy = Math.min(f.busy, 0.12); } if (b.mode === 'free') this.assign(); }
+    else if (id === 'heavy') { const P = this.path, i = Math.min(this.pi, P.n - 2), a = at(P, i, {}), c = at(P, i + 1, {}); this.path = flyPath({ x: b.x, y: b.y, z: b.z }, [(c.x - a.x) * HZ * 0.14, -11, (c.z - a.z) * HZ * 0.14], { batted: true, sec: 8 }); this.pi = 0; this.iflyAt = undefined; this.log.dist = this.path.dist; for (const r of this.live()) r.max *= 0.5 / pw; this.heavyT = this.t; this.assign(); }
+    else if (BIG[id]) { this.big = this.bigPlan(id, pw); this.assign(); who = this.big.f; this.gloveF = who.pid; }
     else if (id === 'warp') {
-      let f = null, bd = 1e9; for (const q of this.F) { const d = hyp(q.x - b.x, q.z - b.z); if (d < bd) { bd = d; f = q; } } who = f; const air = this.inAir && !this.log.caught; this.from = { x: f.x, z: f.z }; this.warper = f.pid; f.x = b.x; f.z = b.z; const m = f.z < 0 ? fenceDist(angOf(f.x, f.z)) - 0.8 : 99, r = hyp(f.x, f.z); if (r > m) { f.x *= m / r; f.z *= m / r; } f.react = 0; f.lift = Math.max(0, b.y - 1.5); f.fall = 0; f.rot = Math.atan2(-f.x, -f.z);
-      this.path.hr = -1; if (!air) this.path.fair = true; this.log.gems.push({ type: 'warp', pid: f.pid, pos: f.pos, air, t: this.t }); this.emit({ k: 'gem', type: 'warp', pid: f.pid }); this.take(f, false); this.setAnim(f, 'catch'); if (air && this.batted) this.catchOut(f); f.busy = 0.6;
+      let f = S?.sig ? this.F.find(q => q.pid === S.pid) : null, bd = 1e9; if (!f) for (const q of this.F) { const d = hyp(q.x - b.x, q.z - b.z); if (d < bd) { bd = d; f = q; } } who = f; const air = this.inAir && !this.log.caught; this.from = { x: f.x, z: f.z }; this.warper = f.pid; f.x = b.x; f.z = b.z; const m = f.z < 0 ? fenceDist(angOf(f.x, f.z)) - 0.8 : 99, r = hyp(f.x, f.z); if (r > m) { f.x *= m / r; f.z *= m / r; } f.react = 0; f.lift = Math.max(0, b.y - 1.5); f.fall = 0; f.rot = Math.atan2(-f.x, -f.z);
+      this.path.hr = -1; if (!air) this.path.fair = true; this.log.gems.push({ type: 'warp', pid: f.pid, pos: f.pos, air, t: this.t }); this.emit({ k: 'gem', type: 'warp', pid: f.pid }); this.take(f, false); this.setAnim(f, 'catch'); if (air && this.batted) this.catchOut(f); f.busy = 0.6 / pw;
     }
     return who.pid;
   }
-  // 巨無霸手套：找最早能用 8 公尺大手套撈到球的人
-  bigPlan() {
-    const P = this.path, o = {}, R = 8, end = P.hr >= 0 ? P.hr : P.n, bounce = P.bounce < 0 ? P.n : P.bounce;
-    for (let i = this.pi + 8; i < end; i += 3) { at(P, i, o); if (P.foulAt >= 0 && i >= P.foulAt) break; if (o.y > 9 || Math.abs(o.x) - Math.abs(o.z) > 17 || o.z > 14) continue; let q = null, bd = 1e9; for (const f of this.F) { const d = hyp(o.x - f.x, o.z - f.z) - R - Math.max(0, (i - this.pi) * DT - f.react) * f.spd * 0.94; if (d < bd) { bd = d; q = f; } } if (bd <= 0) return { f: q, plan: { i, x: o.x, z: o.z, y: o.y, mode: 'big', air: this.inAir && i < bounce, slack: 1 } }; }
+  // 巨無霸手套、伸縮神手、分身疊羅漢：找最早能用大範圍撈到球的人
+  bigPlan(id = 'glove', pw = 1) {
+    const P = this.path, o = {}, [R0, top] = BIG[id], R = R0 * pw, end = P.hr >= 0 ? P.hr : P.n, bounce = P.bounce < 0 ? P.n : P.bounce;
+    for (let i = this.pi + 8; i < end; i += 3) { at(P, i, o); if (P.foulAt >= 0 && i >= P.foulAt) break; if (o.y > top || Math.abs(o.x) - Math.abs(o.z) > 17 || o.z > 14) continue; let q = null, bd = 1e9; for (const f of this.F) { const d = hyp(o.x - f.x, o.z - f.z) - R - Math.max(0, (i - this.pi) * DT - f.react) * f.spd * 0.94; if (d < bd) { bd = d; q = f; } } if (bd <= 0) return { f: q, plan: { i, x: o.x, z: o.z, y: o.y, mode: 'big', air: this.inAir && i < bounce, slack: 1 } }; }
     return null;
   }
   // 捕手持球開始（盜壘、牽制）
@@ -314,8 +324,8 @@ export class Play {
     else if (mode === 'dive') pr = 0.36 + 0.46 * k - Math.max(0, spd - 34) * 0.01; else if (mode === 'jump') pr = 0.5 + 0.4 * k; else pr = 0.25 + 0.4 * k;
     if (this.rng() < pr) {
       this.path.hr = -1;
-      if (mode !== 'stand') { this.log.gems.push({ type: mode, pid: f.pid, pos: f.pos, air, t: this.t }); this.emit({ k: 'gem', type: mode === 'big' ? 'glove' : mode, pid: f.pid }); }
-      if (mode === 'big') { this.pull = { t: 0.4, x: b.x, y: b.y, z: b.z }; this.big = null; this.path.fair ??= true; this.log.gems.at(-1).type = 'glove'; }
+      if (mode !== 'stand') { this.log.gems.push({ type: mode, pid: f.pid, pos: f.pos, air, t: this.t }); this.emit({ k: 'gem', type: mode === 'big' ? this.sk : mode, pid: f.pid }); }
+      if (mode === 'big') { this.pull = { t: 0.4, x: b.x, y: b.y, z: b.z }; this.big = null; this.path.fair ??= true; this.log.gems.at(-1).type = this.sk; }
       this.take(f, false, mode === 'big' ? 'stand' : mode); if (air && this.batted) this.catchOut(f);
       f.busy = mode === 'dive' ? 0.75 : mode === 'stand' ? (OF[f.pos] ? 0.72 : 0.48) : 0.65;
     } else if (mode === 'stand') {

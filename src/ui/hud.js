@@ -1,6 +1,6 @@
 import './hud.css';
 import './skills.css';
-import { SKILLS } from '../engine/skills.js';
+const stars = n => `<svg class="st" viewBox="0 0 100 20" aria-label="${n} 顆星">${[0, 1, 2, 3, 4].map(i => `<path transform="translate(${i * 20} 0)" fill="${i < n ? '#ffd84a' : '#0006'}" d="M10 1.5l2.6 5.5 6 .8-4.4 4.2 1.1 6L10 15.100l-5.300 2.900 1.100-6L1.400 7.800l6-.8z"/>`).join('')}</svg>`;
 import { ICON } from './skill-icons.js';
 import { PITCH, ZONE } from '../engine/pitches.js';
 import { heatOf } from '../engine/heat.js';
@@ -52,13 +52,13 @@ export class Hud {
   // 能量條與能力卡。卡片只在用得到的時候出現
   skills(m, k, ui) {
     this.vis('.sk', !!m.skillOn && !!k); if (!m.skillOn || !k) return; const me = ui.me ?? m.half, bar = (i, op) => { const v = Math.floor(m.en[i]); return `<div class="sk-e ${op ? 'op' : ''} ${v >= 100 ? 'max' : ''}"><b>${op || ui.watch ? esc(m.T[i].abbr) : '能量'}</b><i><u style="width:${v}%"></u></i><span>${v}</span></div>`; };
-    const cards = k.cards.map(({ id, no, on }, i) => { const S = SKILLS[id]; return `<button class="sk-c ${on ? 'on' : ''}" data-a="skill" data-v="${id}" data-now style="--c:${S.c};--c2:${S.c2}" ${no ? 'disabled' : ''} aria-label="${S.zh}，${S.cost} 能量，${S.d}">${ICON[id]}<b><kbd>${'GHJ'[i]}</kbd>${S.zh}</b><em>${on ? '' : S.cost}</em><small>${on ? (S.t === 'b' ? '發動中，持續到揮棒' : '發動中') : S.d}</small></button>`; }).join(''), foe = k.foe ? `<div class="sk-x" style="--c:${SKILLS[k.foe].c}">對手發動：${SKILLS[k.foe].zh}</div>` : '';
+    const cards = k.cards.map(({ id, no, on, S }, i) => { return `<button class="sk-c ${on ? 'on' : ''} ${S.sig ? 'sig' : ''}" data-a="skill" data-v="${id}" data-now style="--c:${S.c};--c2:${S.c2}" ${no ? 'disabled' : ''} aria-label="${S.sig ? '專屬技能，' : ''}${S.zh}，${S.cost} 能量，${S.d}">${ICON[id]}<b><kbd>${'GHJ'[i]}</kbd>${S.zh}</b><em>${on ? '' : S.cost}</em><small>${on ? (S.t === 'b' ? '發動中，持續到揮棒' : '發動中') : S.d}</small>${S.sig ? `<i class="lv"><u>專屬</u>${stars(S.lv)}</i>` : ''}</button>`; }).join(''), foe = k.foe ? `<div class="sk-x" style="--c:${k.foe.c}">對手發動：${k.foe.zh}</div>` : '';
     const e = this.$('.sk'), c = `sk ${k.right ? 'rt' : ''} ${ui.live ? 'live' : ''}`; if (e.className !== c) e.className = c; this.set('sk', '.sk', bar(me) + bar(1 - me, true) + cards + foe);
   }
   // 大招演出
-  cut(id, p, T, small) {
-    const e = this.$('.cut'); this.el.classList.toggle('cutm', !!id); if (!id) { e.hidden = true; e.innerHTML = ''; return; } const S = SKILLS[id], u = portrait(p, T); e.className = 'cut' + (small ? ' sm' : ''); e.style.setProperty('--c', S.c); e.style.setProperty('--c2', S.c2);
-    e.innerHTML = `<div class="ln"></div><div class="bn"></div>${u ? `<img src="${u}" alt="">` : ''}<div class="tx"><p>${esc(p.name)}「${S.cry}」</p><b>${S.zh}</b><p>${S.d}</p></div>`; e.hidden = false;
+  cut(S, p, T, small) {
+    const e = this.$('.cut'); this.el.classList.toggle('cutm', !!S); if (!S) { e.hidden = true; e.innerHTML = ''; return; } const u = portrait(p, T); e.className = 'cut' + (small ? ' sm' : ''); e.style.setProperty('--c', S.c); e.style.setProperty('--c2', S.c2); e.style.setProperty('--n', Math.max(5, S.zh.length));
+    e.innerHTML = `<div class="ln"></div><div class="bn"></div>${u ? `<img src="${u}" alt="">` : ''}<div class="tx"><p>${esc(p.name)}「${S.cry}」</p><b>${S.zh}</b><p>${S.sig ? `<i class="lv"><u>專屬技能</u>${stars(S.lv)}</i>` : ''}${S.d}</p></div>`; e.hidden = false;
   }
   rewind(on) { this.vis('.rew', on); this.el.classList.toggle('rewm', on); }
   // 飛撲選擇：成功率與倒數

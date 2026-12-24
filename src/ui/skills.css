@@ -16,8 +16,8 @@
 .cut .bn::before { content:""; position:absolute; inset:0 -50%; background:repeating-linear-gradient(90deg,transparent 0 60px,#ffffff2e 60px 150px,transparent 150px 230px); animation:cslide .45s linear infinite; } @keyframes cslide { to { translate:-230px 0; } }
 .cut img { position:absolute; left:3vw; bottom:4vh; height:56vh; filter:drop-shadow(0 0 0 #fff) drop-shadow(4px 0 0 var(--blk)) drop-shadow(-4px 0 0 var(--blk)); animation:cimg .42s cubic-bezier(.2,1.25,.4,1) both; } @keyframes cimg { from { translate:-46vw 0; } }
 .cut .tx { position:absolute; left:33vw; right:3vw; bottom:12.5vh; rotate:-4deg; color:#fff; text-align:center; } .cut .tx p { margin:0; font-size:calc(21px*var(--z)); font-weight:800; text-shadow:0 2px 0 var(--blk),0 0 8px var(--blk); }
-.cut .tx b { display:block; font-size:min(calc(84px*var(--z)),9.4vw); line-height:1.2; font-weight:900; white-space:nowrap; -webkit-text-stroke:calc(14px*var(--z)) var(--blk); paint-order:stroke fill; animation:cname .32s .12s cubic-bezier(.2,1.6,.4,1) both; } @keyframes cname { from { opacity:0; transform:scale(2.6); } }
-.cut.sm .bn { height:24vh; } .cut.sm img { height:44vh; } .cut.sm .tx b { font-size:min(calc(68px*var(--z)),8vw); }
+.cut .tx b { display:block; font-size:min(calc(84px*var(--z)),calc(56vw/var(--n))); line-height:1.2; font-weight:900; white-space:nowrap; -webkit-text-stroke:calc(14px*var(--z)) var(--blk); paint-order:stroke fill; animation:cname .32s .12s cubic-bezier(.2,1.6,.4,1) both; } @keyframes cname { from { opacity:0; transform:scale(2.6); } }
+.cut.sm .bn { height:24vh; } .cut.sm img { height:44vh; } .cut.sm .tx b { font-size:min(calc(68px*var(--z)),calc(52vw/var(--n))); }
 .hud.cutm > :is(.sb,.mo,.pl,.pit,.rm,.dv,.tc,.keys,.tools,.toast,.fb,.bdg,.sk,.call,.stk) { opacity:0 !important; visibility:hidden; } .hud.cutm ~ #ov, .hud.rewm ~ #ov { visibility:hidden; }
 .hud.rpm > .sk, .hud.chm > .sk, .hud:has(.int:not([hidden])) > .sk, .hud:has(:is(.pau,.tac):not([hidden])) > .sk, .hud.cel > .sk, .hud.rewm > :is(.sk,.keys,.rm,.fb,.call,.tc,.dv) { visibility:hidden; }
 /* 時間倒轉 */
@@ -27,3 +27,8 @@
 @media (max-height:560px) {
   .touch .sk { top:104px; width:212px; gap:5px; } .touch .sk.rt { top:62px; bottom:auto; } .touch .sk-e.op { display:none; } .touch .sk-c small { display:none; } .touch .sk-c svg { width:31px; height:31px; grid-row:auto; } .touch .hud .sk-c, .touch .sk-c { padding:5px 13px 5px 8px; min-height:44px; border-radius:18px; } .touch .sk-c b, .touch .sk-c em, .touch .sk-e, .touch .sk-x { font-size:16.5px; } .touch .hud:has(.sk:not([hidden])) .toast { top:300px; }
 }
+/* 專屬技能 */
+.lv { display:inline-flex; align-items:center; gap:7px; font-style:normal; font-weight:900; } .lv u { text-decoration:none; background:#ffd84a; color:#1c1508; border-radius:9px; padding:1px 8px; font-size:.84em; text-shadow:none; } .st { width:5.2em !important; height:1.05em !important; display:block; opacity:1 !important; }
+.sk-c .lv { grid-column:1 / 4; font-size:14px; } .hud .sk-c.sig:enabled { box-shadow:0 0 0 3px #ffd84a,0 5px 0 3px #0007; } .cut .tx .lv { margin-right:.7em; vertical-align:-.12em; }
+@media (max-height:560px) { .touch .sk-c .lv { display:none; } }
+@media (max-height:560px) { .touch .sk.rt .sk-x { position:absolute; right:100%; top:0; margin-right:10px; white-space:nowrap; } }

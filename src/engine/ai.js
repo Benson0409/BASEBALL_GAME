@@ -23,7 +23,7 @@ export function cpuPitch(m) {
 // 於出手時決定；tPress 為相對出手的秒數
 export function cpuSwing(m, pt) {
   if (pt.sk === 'clock') return null; if (m.sk.b === 'magic') return { type: 'normal', tPress: pt.T - m.LEAD, pci: { x: pt.loc.x, y: pt.loc.y } };
-  const { rng } = m, bt = m.batter(), r = bt.r, off = m.bat(), foolT = { sonic: 1.9, shadow: 1.35, lost: 1.3 }[pt.sk] || 1, foolP = { sonic: 1.3, shadow: 2.1, lost: 2.2 }[pt.sk] || 1, W = m.opts.timeW, sk = m.isCpu(m.half) ? m.opts.cpuSkill : 0.5, P = PITCH[pt.type];
+  const { rng } = m, bt = m.batter(), r = bt.r, off = m.bat(), fool = T => 1 + ((T[pt.sk] || 1) - 1) * (pt.pw || 1), foolT = fool({ sonic: 1.9, shadow: 1.35, lost: 1.3, domain: 1.3, rubber: 1.75, spiral: 1.15, almost: 2 }), foolP = fool({ sonic: 1.3, shadow: 2.1, lost: 2.2, domain: 1.4, rubber: 1.25, spiral: 1.8, almost: 1.1 }), W = m.opts.timeW, sk = m.isCpu(m.half) ? m.opts.cpuSkill : 0.5, P = PITCH[pt.type];
   if (off.order === 'bunt' || off.order === 'squeeze') {
     if (off.order === 'bunt' && !inZone(pt.loc.x, pt.loc.y) && Math.hypot(pt.loc.x, pt.loc.y - ZONE.midY) > 0.5) return null;
     return { type: 'bunt', tPress: pt.T - m.LEAD + gauss(rng) * 0.02, pci: { x: pt.loc.x + gauss(rng) * 0.05, y: pt.loc.y + gauss(rng) * 0.055 } };
