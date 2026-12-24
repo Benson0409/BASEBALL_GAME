@@ -10,9 +10,9 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export function makeRng(seed = (Math.random() * 2 ** 32) >>> 0) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 export const DIFF = {
   // humW=玩家時機容許倍率，pciK=玩家擊球圈倍率（電腦打者不受影響）
-  rookie: { slow: 1.9, timeW: 0.125, humW: 1.5, assist: 0.55, cpuSkill: 0.15, pciK: 1.6, name: '新秀' },
-  pro: { slow: 1.62, timeW: 0.1, humW: 1.45, assist: 0.4, cpuSkill: 0.5, pciK: 1.5, name: '職業' },
-  legend: { slow: 1.32, timeW: 0.08, humW: 1.25, assist: 0.12, cpuSkill: 0.85, pciK: 1.22, name: '傳奇' },
+  rookie: { slow: 1.9, press: 0.6, timeW: 0.125, humW: 1.5, assist: 0.55, cpuSkill: 0.15, pciK: 1.6, name: '新秀' },
+  pro: { slow: 1.62, press: 1, timeW: 0.1, humW: 1.45, assist: 0.4, cpuSkill: 0.5, pciK: 1.5, name: '職業' },
+  legend: { slow: 1.32, press: 1.25, timeW: 0.08, humW: 1.25, assist: 0.12, cpuSkill: 0.85, pciK: 1.22, name: '傳奇' },
 };
 export const WIND = 1.35, RELEASE = 1.1;
 
@@ -33,8 +33,8 @@ class Side {
 Object.defineProperty(Side.prototype, 'tactic', { get() { return this.order_; }, set(v) { this.order_ = v; } });
 
 export class Match {
-  constructor({ away, home, innings = 9, difficulty = 'pro', rng = makeRng(), human = null, fielding = 'auto', autoBat = false, autoPitch = false, superOn = true, pace = 1 }) {
-    this.rng = rng; this.innings = innings; this.opts = { ...DIFF[difficulty] }; this.human = human; this.fielding = fielding; this.autoBat = autoBat; this.autoPitch = autoPitch; this.LEAD = 0.09; this.superOn = superOn; this.pace = pace; this.visits = [innings > 5 ? 3 : 2, innings > 5 ? 3 : 2]; this.calm = 0; this.mo = [0, 0]; this.fire = [false, false];
+  constructor({ away, home, innings = 9, difficulty = 'pro', rng = makeRng(), human = null, fielding = 'auto', autoBat = false, autoPitch = false, superOn = true, pace = 1, askDive = false }) {
+    this.rng = rng; this.innings = innings; this.opts = { ...DIFF[difficulty] }; this.human = human; this.fielding = fielding; this.autoBat = autoBat; this.autoPitch = autoPitch; this.LEAD = 0.09; this.askDive = askDive; this.superOn = superOn; this.pace = pace; this.visits = [innings > 5 ? 3 : 2, innings > 5 ? 3 : 2]; this.calm = 0; this.mo = [0, 0]; this.fire = [false, false];
     const sc = clamp(innings / 9, 0.55, 1); this.T = [new Side(away, sc), new Side(home, sc)]; this.score = [0, 0]; this.line = [[], []]; this.hits = [0, 0]; this.errs = [0, 0];
     this.inning = 1; this.half = 0; this.outs = 0; this.balls = 0; this.strikes = 0; this.bases = [null, null, null, null]; this.subs = []; this.phase = 'set'; this.time = 0; this.pt = 0; this.over = false; this.pitchNo = 0; this.lastPitch = null; this.walkoff = false; this.playLog = [];
     this.line[0][0] = 0; this.setup();
@@ -58,16 +58,22 @@ export class Match {
   makePlay(batterRunner) {
     const O = this.T[this.half], rs = []; for (let b = 3; b >= 1; b--) if (this.bases[b]) rs.push({ pid: this.bases[b].pid, rp: this.bases[b].rp, r: O.players[this.bases[b].pid].r, base: b, lead: b === 3 ? 0.09 : 0.115 });
     if (batterRunner) rs.push(batterRunner);
-    const p = new Play({ rng: this.rng, fielders: this.fielders(), spots: alignment(this.fld().def, this.batSide()), runners: rs, outs: this.outs, opts: { aggr: O.aggr, manualThrow: this.human === 1 - this.half && this.fielding === 'manual' }, emit: e => this.emit(e) });
+    const p = new Play({ rng: this.rng, fielders: this.fielders(), spots: alignment(this.fld().def, this.batSide()), runners: rs, outs: this.outs, opts: { aggr: O.aggr, manualThrow: this.human === 1 - this.half && this.fielding === 'manual', askDive: this.human === 1 - this.half && this.fielding !== 'manual' && this.askDive && !this.autoPitch }, emit: e => this.emit(e) });
     for (const r of p.R) if (r.start > 0) { r.s = r.start + (r.start === 3 ? 0.09 : 0.115); p.placeRunner(r); r.anim = 'lead'; } p.f('C').anim = 'crouch'; p.f('P').anim = 'set'; return p;
   }
 
   // ---- 玩家/電腦指令 ----
+  // 投手壓力：壘上越多人、體力越低，集氣條就跑得越快（電腦與自動投球則是控球變差）
+  pressure() {
+    const b = this.bases, en = this.fld().pitcher.energy, run = (b[1] ? 0.1 : 0) + (b[2] ? 0.15 : 0) + (b[3] ? 0.15 : 0), tired = 0.5 * clamp((0.75 - en) / 0.75, 0, 1), calm = this.calm > 0 ? 0.5 : 1;
+    const why = []; if (b[1] && b[2] && b[3]) why.push('滿壘'); else if (b[2] || b[3]) why.push('得點圈有人'); else if (b[1]) why.push('壘上有人'); if (tired > 0.12) why.push(en < 0.25 ? '體力見底' : '體力下降'); if (calm < 1 && run + tired > 0) why.push('已安撫');
+    return { k: 1 + (run + tired) * calm * this.opts.press, why };
+  }
   throwPitch({ type, x, y, power = 1, acc = 0, out = false }) {
     if (this.phase !== 'set' || this.over) return false; this.lockGhost(); const D = this.fld(), p = this.pitcher(), st = D.pitcher, info = p.p.pitches.find(q => q.t === type) || p.p.pitches[0], { rng } = this;
     const tired = clamp((0.35 - st.energy) / 0.35, 0, 1), P = PITCH[info.t], ctl = p.p.ctl * (1 - tired * 0.3);
-    const hot = this.fire[1 - this.half], base = info.v ? info.v + 2.5 : p.p.velo * P.spd; const velo = Math.round(base * (0.965 + 0.035 * clamp(power, 0, 1.1)) * (1 - tired * 0.045) + gauss(rng) * 0.9 + (hot ? 7 : 0));
-    const e = (hot ? 0.55 : 1) * (this.calm > 0 ? 0.8 : 1) * (0.2 - ctl * 0.0014) * (0.55 + Math.abs(acc) * 1.15 + (power > 1.03 ? 0.4 : 0));
+    const hot = this.fire[1 - this.half], base = info.v ? info.v + 1 : p.p.velo * P.spd; const velo = Math.round(base * (0.965 + 0.035 * clamp(power, 0, 1.1)) * (1 - tired * 0.045) + gauss(rng) * 0.9 + (hot ? 7 : 0));
+    const e = (hot ? 0.55 : 1) * (this.calm > 0 ? 0.8 : 1) * (0.2 - ctl * 0.0014) * (this.humanPitches() ? 1 : 1 + (this.pressure().k - 1) * 0.35) * (0.55 + Math.abs(acc) * 1.15 + (power > 1.03 ? 0.4 : 0));
     const loc = out ? { x: this.batSide() === 'L' ? -0.85 : 0.85, y: 1.1 } : { x: x + gauss(rng) * e + acc * 0.05, y: Math.max(0.08, y + gauss(rng) * e - (acc > 0.6 ? 0.08 : 0)) };
     this.pitch = makePitch({ type: info.t, velo, loc, lefty: p.throws === 'L', q: clamp(info.q * (1 - tired * 0.2) + (hot ? 22 : 0), 10, 120), slow: this.opts.slow, rng }); this.pitch.target = { x, y }; this.pitch.out = out; this.pitch.fire = hot; this.fire[1 - this.half] = false;
     st.energy = Math.max(0, st.energy - (1 / st.cap) * (power > 1.03 ? 1.4 : 1)); D.ps().pitches++; this.pitchNo++; if (this.calm > 0) this.calm--; this.phase = 'windup'; this.pt = 0; this.play.setAnim(this.play.f('P'), 'pitch');
@@ -113,7 +119,7 @@ export class Match {
         break;
       case 'flight': this.stepFlight(p); break;
       case 'live': p.step(); if (this.contact && p.log.hr && !p.hrT) p.hrT = p.t; if (p.hrT && p.t > p.hrT + 4.2) this.finishHR(p); if (this.walkOffNow(p)) p.endT = p.t + 0.7; if (p.done) this.endLive(); break;
-      case 'after': this.idle(p); for (const r of p.R) { r.at += DT; if (this.live !== null && p.moving) p.moveRunner(r); } if (this.pt >= this.afterT) this.next(); break;
+      case 'after': this.idle(p); if (p.log.foul && this.contact) p.coast(); for (const r of p.R) { r.at += DT; if (this.live !== null && p.moving) p.moveRunner(r); } if (this.pt >= this.afterT) this.next(); break;
     }
   }
   idle(p) { for (const f of p.F) f.at += DT; }
@@ -137,10 +143,10 @@ export class Match {
     const side = this.batSide() === 'L' ? -1 : 1; let ev, la, ang;
     if (type === 'bunt') { ev = 23 + rng() * 16 + d * 15; la = (dy / rO) * 48 - 14 + gauss(rng) * 9; ang = (c.x * 30 + (rng() < 0.5 ? -1 : 1) * (22 + rng() * 14) + gauss(rng) * 10 + u * 12) * (Math.PI / 180); }
     else {
-      if (d > 0.5 && rng() < (d - 0.5) * 1.6 + 0.32) { ev = 70 + rng() * 50; la = 40 + rng() * 45; ang = Math.PI * (rng() < 0.5 ? 1 : -1) * (0.55 + rng() * 0.45); if (rng() < 0.15) { la = 58 + rng() * 22; ev = 88 + rng() * 38; ang = (rng() - 0.5) * 1.5; } /* 擠出界內小飛球 */ }
+      if (d > 0.5 && rng() < (d - 0.5) * 1.6 + 0.32) { ev = 46 + rng() * 60; la = 40 + rng() * 45; ang = Math.PI * (rng() < 0.5 ? 1 : -1) * (0.55 + rng() * 0.45); if (rng() < 0.15) { la = 58 + rng() * 22; ev = 88 + rng() * 38; ang = (rng() - 0.5) * 1.5; } /* 擠出界內小飛球 */ }
       else {
         const q = (1 - 0.6 * d ** 1.7) * (1 - 0.42 * Math.abs(u) ** 1.8), perfect = Math.abs(u) < 0.22 && d < 0.34;
-        ev = (129 + b.r.pow * 0.54 + (type === 'power' ? 8 : type === 'contact' ? -13 : 0)) * (0.4 + 0.6 * q) + (P.velo - 140) * 0.12 + gauss(rng) * 4.5; ev += heat * 5; if (perfect) ev += 4; if (hotB) ev += 13; out.fire = hotB;
+        ev = (128 + b.r.pow * 0.54 + (type === 'power' ? 8 : type === 'contact' ? -13 : 0)) * (0.4 + 0.6 * q) + (P.velo - 140) * 0.12 + gauss(rng) * 4.5; ev += heat * 5; if (perfect) ev += 4; if (hotB) ev += 13; out.fire = hotB;
         la = 12 + (dy / rO) * 46 + ({ SI: -6, FF: 3, CH: -2, FS: -4 }[P.type] || 0) + (type === 'power' ? 5 : type === 'contact' ? -2 : 0) + gauss(rng) * (perfect ? 4 : 8);
         ang = side * u * 78 + side * P.loc.x * 14 + gauss(rng) * (perfect ? 7 : 15); ang *= Math.PI / 180; out.perfect = perfect;
       }

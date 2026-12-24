@@ -449,3 +449,14 @@
 .mn-player-row-name small, .mn-player-row-pos, .mn-player-row-action, .mn-roster-column h3, .mn-roster-heading .mn-button { font-size: 14px; }
 .mn-button.mn-slot { font-size: 14px; min-height: 28px; } .mn-filters :is(.mn-input, .mn-select), .mn-pagination .mn-button { font-size: 14.5px; } .mn-help-group kbd { font-size: 14px; } .mn-help-group li { min-height: 30px; }
 .mn-table { font-size: 15px; }
+
+/* 手機橫向：縮小標題、收緊留白，選單不用捲 */
+@media (max-height: 560px) {
+  .touch .mn-root { scrollbar-width: none; } .touch .mn-root::-webkit-scrollbar { display: none; }
+  .touch .mn-screen { width: calc((100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)) / var(--mz, 1)); height: calc((100vh - 12px) / var(--mz, 1)); height: calc((100dvh - 12px) / var(--mz, 1)); border-radius: 24px; }
+  .touch .mn-header { padding-block: 8px 17px; } .touch .mn-body { padding-block: 10px; } .touch .mn-footer { padding-block: 8px; }
+  .touch .mn-team-identity { min-height: 150px; } .touch :is(.mn-button, .mn-select, .mn-input) { min-height: 42px; } .touch .mn-button.mn-player-row { min-height: 42px; } .touch .mn-button.mn-slot { min-height: 38px; }
+  .touch .mn-title { padding-block: 0; } .touch .mn-title-content { width: 100%; display: grid; grid-template-columns: auto minmax(220px, 320px); align-items: center; align-content: center; justify-content: center; gap: clamp(36px, 8vw, 90px); }
+  .touch .mn-title .mn-logo { font-size: min(21vh, 9.6vw); margin: 0; white-space: nowrap; } .touch .mn-title-nav { gap: 9px; margin: 0; } .touch .mn-title-nav .mn-button { min-height: 52px; }
+}
+.touch .mn-help-phone { order: -1; }

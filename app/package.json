@@ -1,0 +1,77 @@
+{
+  "name": "baseball-game",
+  "productName": "棒球大亂鬥",
+  "version": "1.3.0",
+  "description": "卡通風格 3D 棒球遊戲",
+  "author": "Benson0409",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "smoke": "electron . --smoke",
+    "win": "electron-builder --win --publish never",
+    "mac": "electron-builder --mac --publish never"
+  },
+  "build": {
+    "appId": "io.github.benson0409.baseballgame",
+    "productName": "棒球大亂鬥",
+    "electronLanguages": [
+      "zh-TW",
+      "zh_TW",
+      "en-US",
+      "en"
+    ],
+    "directories": {
+      "output": "out"
+    },
+    "files": [
+      "main.cjs",
+      "game/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "executableName": "BaseballGame"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": "always",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "language": 1028,
+      "artifactName": "BASEBALL_GAME-Windows.${ext}"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.sports-games",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "dmg": {
+      "artifactName": "BASEBALL_GAME-macOS.${ext}",
+      "sign": false
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}

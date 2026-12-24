@@ -14,7 +14,7 @@ const abilityNames = {
   ctl: '控球', stf: '球威', sta: '耐力',
 };
 const pitchNames = {
-  FF: '四縫線', SI: '伸卡', FC: '卡特', SL: '滑球', ST: '橫掃', CU: '曲球', CH: '變速', FS: '指叉', KN: '蝴蝶',
+  FF: '四縫線速球', SI: '伸卡速球', FC: '卡特速球', SL: '滑球', ST: '橫掃', CU: '曲球', CH: '變速', FS: '指叉', KN: '蝴蝶',
 };
 const roleNames = { SP: '先發投手', RP: '後援投手', CL: '終結者' };
 const handNames = { L: '左', R: '右', S: '左右開弓' };
@@ -132,7 +132,7 @@ function playerCard(entry) {
     el('div', 'mn-card-identity', number, el('div', '', el('h2', '', player.name),
       player.en && player.en !== player.name ? el('div', 'mn-card-en', player.en) : null,
       el('p', '', `${roles.join('／')} · ${handed}${player.throws ? `／${handNames[player.throws] ?? '—'}投` : ''}`))),
-    el('p', 'mn-statline', player.stat || '暫無成績'),
+    el('p', 'mn-statline', (player.stat || '暫無成績') + (player.ev ? `　最快擊球 ${player.ev[1]} km/h` : '')),
     el('div', 'mn-card-ratings', ...['ovr', 'con', 'pow', 'eye', 'spd', 'fld', 'arm']
       .map(skill => bar(abilityNames[skill], skill === 'ovr' ? player.ovr : player.r?.[skill]))),
   );
@@ -727,14 +727,15 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
     const group = (name, ...items) => el('section', 'mn-help-group', el('h2', '', name), ...items);
     const flow = el('ol', 'mn-help-flow', ...['開始集氣', '定力量', '定準度'].map(text => el('li', '', key('左鍵'), el('span', '', text))));
     screen('help', '玩法說明', el('div', 'mn-help-grid',
-      group('投球', el('ul', '', instruction(['1–5', '點選'], '選擇球種'), instruction(['滑鼠'], '移動投球目標'), instruction(['Z', 'X', 'C'], '牽制一壘、二壘、三壘'), instruction(['T'], '教練暫停，投手恢復體力'), instruction(['紅', '藍'], '打者的熱區與冷區')), flow),
-      group('打擊', el('ul', '', instruction(['滑鼠'], '移動擊球圈'), instruction(['左鍵'], '一般揮擊'),
+      group('投球', el('ul', '', instruction(['1–5', '點選'], '選擇球種'), instruction(['滑鼠'], '移動投球目標'), instruction(['Z', 'X', 'C'], '牽制一壘、二壘、三壘'), instruction(['T'], '教練暫停，投手恢復體力'), instruction(['壓力'], '壘上有人或體力低，集氣條會變快'), instruction(['紅', '藍'], '打者的熱區與冷區')), flow),
+      group('打擊', el('ul', '', instruction(['滑鼠'], '移動球棒'), instruction(['綠', '黃', '紅'], '甜蜜點、普通、打不好的位置'), instruction(['左鍵'], '一般揮擊'),
         instruction(['右鍵'], '強力揮擊'), instruction(['空白鍵'], '接觸打擊'), instruction(['B'], '短打'), instruction(['Q'], '開啟戰術板'))),
-      group('跑壘', el('ul', '', instruction(['滾輪上', 'E'], '全部前進'), instruction(['滾輪下', 'R'], '全部回壘'))),
+      group('跑壘', el('ul', '', instruction(['滾輪上', 'E'], '全部前進'), instruction(['滾輪下', 'R'], '全部回壘'), instruction(['點跑者'], '球飛到外野時會出現跑者小視窗，點頭像就只指揮他'))),
       group('守備', el('ul', '', instruction(['1', '2', '3', '4'], '依序傳一壘、二壘、三壘、本壘'),
-        instruction(['W', 'A', 'S', 'D'], '手動模式移動'), instruction(['空白鍵'], '手動模式飛撲'))),
+        instruction(['空白鍵', 'S'], '出現提示時：飛撲賭一把，或穩穩接'), instruction(['W', 'A', 'S', 'D'], '手動模式移動，空白鍵飛撲'))),
       group('氣勢必殺', el('ul', '', instruction(['G'], '氣勢集滿時發動'), instruction(['投手'], '火焰魔球：更快、更難打'), instruction(['打者'], '必殺打擊：更準、更遠')),
         el('p', 'mn-help-note', '三振、安打、美技與得分都會累積氣勢。可在暫停選單關閉。')),
+      Object.assign(group('手機', el('ul', '', instruction(['拖曳'], '在畫面任何地方滑動來瞄準'), instruction(['右下按鈕'], '揮棒、投球、飛撲'), instruction(['左側搖桿'], '手動守備時移動野手'))), { className: 'mn-help-group mn-help-phone' }),
       group('重播與暫停', el('ul', '', instruction(['V'], '跳過重播、慶祝或場間演出'), instruction(['F'], '加快比賽'), instruction(['Esc'], '暫停')))));
   }
 

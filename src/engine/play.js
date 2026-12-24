@@ -1,6 +1,7 @@
 // 場上活球模擬：守備、跑壘、傳球、判定。純邏輯，60Hz。
 import { BASES, MOUND, BASE_LEN, FENCE_H, fenceDist, angOf } from './field.js';
 import { isFair } from './field.js';
+const GAMBLE = { min: 0.9, max: 3, boost: 1.1, late: 24 }; // 飛撲選擇：最少思考秒數、最多缺幾公尺、拚命衝刺倍率、最晚幾格前決定
 import { flyPath, at, DT, HZ } from './flight.js';
 
 export const POS = ['P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'];
@@ -41,7 +42,7 @@ export class Play {
     this.R = runners.map(r => ({ rp: r.rp, safe: false, pid: r.pid, r: r.r, start: r.base, s: r.base + (r.lead || 0), goal: r.base, v: r.v || 0, max: 6.95 + r.r.spd * 0.0245, delay: r.delay || 0, out: false, scored: false, tag: false, anim: 'run', at: 0, wait: 0, over: 0, go: !!r.go, x: 0, z: 0, rot: 0 }));
     this.ball = { x: 0, y: 1, z: 0, mode: 'dead' }; this.holder = null; this.thr = null; this.path = null; this.pi = 0;
     this.runs = []; this.log = { gems: [], errors: 0, caught: false, outsBy: [], firstField: null, dist: 0, hr: false, foul: false, throwsTo: [] };
-    this.battery = this.R.find(r => r.start === 0) || null; this.quiet = 0; this.inAir = false; this.cmdThrow = -1; this.move = null; this.order = null; this.orderT = 0;
+    this.battery = this.R.find(r => r.start === 0) || null; this.quiet = 0; this.inAir = false; this.cmdThrow = -1; this.move = null; this.order = null; this.orderT = 0; this.orderPid = null; this.dive1 = null; this.foulOut = false;
     this.R.forEach(r => this.placeRunner(r));
   }
   f(p) { return this.F.find(f => f.pos === p); }
@@ -53,12 +54,27 @@ export class Play {
     this.ball.mode = 'free'; this.inAir = true; this.log.dist = this.path.dist; this.log.path = this.path;
     for (const f of this.F) f.react = (OF[f.pos] ? 0.5 : f.pos === 'P' ? 0.5 : f.pos === 'C' ? 0.6 : 0.42) - f.r.fld * 0.0014 + this.rng() * 0.08;
     if (bunt) for (const p of ['1B', '3B', 'P', 'C']) this.f(p).react *= 0.6;
-    this.assign();
+    this.assign(); if (this.opts.askDive && !bunt) this.offerDive();
     const P = this.path, q = this.primary, on = b => this.R.some(r => r.start === b); // 內野高飛必死球：到最高點時宣告
     if (!bunt && this.outs < 2 && on(1) && on(2) && P.bounce * DT > 2.1 && P.fair === true && P.foulAt < 0 && q && !OF[q.pos] && q.plan?.air && q.plan.mode === 'stand' && q.plan.slack > 0.8) { let i = 0; while (i < P.n - 1 && P.pts[i * 3 + 1] < P.apex) i++; this.iflyAt = i; }
   }
   // 捕手持球開始（盜壘、牽制）
   holdStart(pos) { const f = this.f(pos); this.take(f, true); f.busy = 0.51 - f.r.arm * 0.0012; this.coverAll(); }
+
+  // 飛球落在「不飛撲就接不到」的距離時，讓玩家決定要不要賭
+  offerDive() {
+    const P = this.path, o = {}, cur = this.primary?.plan; if (P.hr >= 0 || (cur?.air && cur.mode !== 'dive')) return; const end = P.bounce < 0 ? P.n : P.bounce; let best = null;
+    for (const f of this.F) {
+      if (f.pos === 'P' || f.pos === 'C') continue;
+      for (let i = this.pi + Math.round((f.react + GAMBLE.min) * HZ); i < end; i += 2) {
+        at(P, i, o); if (o.y > 1.3 || (P.foulAt >= 0 && i >= P.foulAt)) continue; if (Math.abs(o.x) - Math.abs(o.z) > 17 || o.z > 14) break;
+        const s = Math.max(0, hyp(o.x - f.x, o.z - f.z) - 0.75 - Math.max(0, (i - this.pi) * DT - f.react) * f.spd * GAMBLE.boost * 0.94); if (s <= GAMBLE.max && (!best || s < best.s)) best = { f, s, plan: { i, x: o.x, z: o.z, y: o.y, mode: 'dive', air: true, slack: -s } };
+      }
+    }
+    if (!best || best.s < 0.12) return; const k = best.f.r.fld / 99; this.dive1 = { f: best.f, plan: best.plan, pr: clamp(0.7 + 0.2 * k - 0.26 * best.s, 0.12, 0.88), st: 'ask', end: best.plan.i - GAMBLE.late }; this.assign(); this.emit({ k: 'diveask', pid: best.f.pid, pr: this.dive1.pr });
+  }
+  // yes=飛撲賭一把；no=放慢等彈跳，確實擋下
+  gamble(yes) { const D = this.dive1; if (D?.st !== 'ask' || this.ball.mode !== 'free') return false; D.st = yes ? 'go' : 'no'; this.assign(); this.emit({ k: 'divepick', yes, pid: D.f.pid }); return true; }
 
   free(p0, v0) { this.path = flyPath(p0, v0, { sec: 6 }); this.pi = 0; this.ball.mode = 'free'; this.holder = null; this.inAir = false; this.thr = null; this.assign(); }
 
@@ -82,6 +98,7 @@ export class Play {
       const i = P.hr - 1; at(P, i, o); const t = (i - this.pi) * DT, d = hyp(o.x - f.x, o.z - f.z);
       if (d - 1.4 <= Math.max(0, t - avail) * f.spd) return { i, x: o.x * 0.99, z: o.z * 0.99, y: o.y, mode: 'rob', air: true, slack: 0 };
     }
+    if (dive?.mode === 'dive' && dive.air && this.dive1?.st === 'no') dive = null;
     if (dive && (!best || (dive.air && !best.air) || best.i - dive.i > 40)) {
       if (dive.mode === 'dive' && OF[f.pos] && dive.air && best && dive.slack < -2.2 && this.outs < 2 && this.rng() < 0.5) return best;
       return dive;
@@ -93,8 +110,10 @@ export class Play {
     for (const f of this.F) { f.plan = null; f.cover = -1; f.chase = false; const p = this.bestPlan(f); if (p) c.push([f, p]); }
     const key = ([f, p]) => Math.round(p.i / 10) * 10 - clamp(p.slack, -3, 6) * 0.6 + (p.air && (f.pos === 'P' || f.pos === 'C') && p.i > 90 ? 25 : 0) + (p.air && !OF[f.pos] && p.i > 150 ? 6 : 0) + (p.mode !== 'stand' ? 4 : 0);
     c.sort((a, b) => key(a) - key(b));
-    this.primary = null;
-    if (c.length) { this.primary = c[0][0]; this.primary.plan = c[0][1]; }
+    this.primary = null; const D = this.dive1 && this.inAir && ['ask', 'go'].includes(this.dive1.st) ? this.dive1 : null;
+    if (D) { this.primary = D.f; D.f.plan = D.plan; }
+    else if (!c.length && this.path.foulAt >= 0 && this.batted) { this.foulOut = true; this.foulPlan(); return; }
+    else if (c.length) { this.primary = c[0][0]; this.primary.plan = c[0][1]; }
     else { // 追到最後
       const P = this.path, e = at(P, P.hr >= 0 ? P.hr : P.rest, {}); let bd = 1e9;
       for (const f of this.F) { const d = hyp(e.x - f.x, e.z - f.z); if (d < bd) { bd = d; this.primary = f; } }
@@ -108,6 +127,11 @@ export class Play {
       const a = angOf(L.x, L.z); bf.chase = true; bf.tx = Math.sin(a) * 58; bf.tz = -Math.cos(a) * 58;
     }
     this.coverAll();
+  }
+  // 接不到的界外球：大家目送，只有最近的人走幾步
+  foulPlan() {
+    const P = this.path, e = P.land || at(P, P.rest, {}); let bd = 1e9; for (const f of this.F) { const d = hyp(e.x - f.x, e.z - f.z); if (d < bd) { bd = d; this.primary = f; } }
+    const f = this.primary, k = Math.min(3.5, bd * 0.4) / (bd || 1); f.plan = { i: P.rest, x: f.x + (e.x - f.x) * k, z: f.z + (e.z - f.z) * k, y: 0.1, mode: 'watch', air: false, slack: 0 };
   }
   coverAll() {
     const busy = f => f === this.primary && this.ball.mode === 'free', right = this.path ? at(this.path, Math.min(this.path.n - 1, 60), {}).x > 0 : this.stealSide === 'R';
@@ -144,7 +168,8 @@ export class Play {
     if (this.path && this.path.hr >= 0 && !this.robbing()) { r.goal = 4; return; }
     if (r.go && !this.batted && r.s < r.start + 1 - eps && !(this.order === 'back' && this.orderT > 0)) { r.goal = r.start + 1; return; }
     if (r.tag) { r.goal = r.start; if (on && Math.round(r.s) === r.start) r.tag = false; else return; }
-    if (this.order && this.orderT > 0) {
+    if (this.foulOut) { r.goal = r.start ? r.start : r.s; return; }
+    if (this.order && this.orderT > 0 && (!this.orderPid || this.orderPid === r.pid)) {
       if (this.order === 'go') r.goal = Math.min(cap, Math.floor(r.s + 0.02) + 1);
       else r.goal = this.inAir || !this.forced(r) ? Math.max(r.start, Math.floor(r.s + eps)) : Math.max(r.start + 1, Math.floor(r.s + eps));
       return;
@@ -177,6 +202,8 @@ export class Play {
   step() {
     if (this.done) return; this.t += DT; const n = Math.round(this.t * HZ);
     if (this.orderT > 0) this.orderT -= DT; else this.order = null;
+    if (this.dive1?.st === 'ask' && this.pi >= this.dive1.end) this.gamble(false);
+    if (this.foulOut && !this.inAir && this.t > 1 && this.ball.mode === 'free' && !isFair(this.ball.x, this.ball.z)) { this.log.foul = true; this.done = true; this.emit({ k: 'foul' }); return; }
     // 跑者
     const L = this.live().sort((a, b) => b.s - a.s || b.start - a.start);
     if (n % 4 === 0) L.forEach((r, i) => this.think(r, L[i - 1]));
@@ -247,6 +274,7 @@ export class Play {
     if (this.batted && !this.inAir && this.path.fair !== true && this.log.firstField == null && !isFair(b.x, b.z)) { this.log.foul = true; this.done = true; this.emit({ k: 'foul' }); return; }
     const air = this.inAir, k = f.r.fld / 99; let pr;
     if (mode === 'stand') pr = 0.955 + 0.044 * k - Math.max(0, spd - 32) * 0.009 - (air ? 0 : 0.004) - (f.pen || 0);
+    else if (mode === 'dive' && this.dive1?.st === 'go' && this.dive1.f === f && air) pr = this.dive1.pr;
     else if (mode === 'dive') pr = 0.36 + 0.46 * k - Math.max(0, spd - 34) * 0.01; else if (mode === 'jump') pr = 0.5 + 0.4 * k; else pr = 0.25 + 0.4 * k;
     if (this.rng() < pr) {
       this.path.hr = -1;
@@ -256,7 +284,7 @@ export class Play {
     } else if (mode === 'stand') {
       this.log.errors++; this.emit({ k: 'error', pid: f.pid, pos: f.pos }); this.log.errPid = f.pid; f.busy = 0.75; this.setAnim(f, 'field');
       const a = this.rng() * 6.28, q = 1.5 + this.rng() * 3; this.batted && (this.path.fair = true); this.free({ x: b.x, y: Math.max(0.3, b.y), z: b.z }, [Math.cos(a) * q, 2.2, Math.sin(a) * q]);
-    } else { f.busy = mode === 'dive' ? 1.0 : 0.6; f.plan = null; this.replan(); }
+    } else { f.busy = mode === 'dive' ? 1.0 : 0.6; f.plan = null; if (this.dive1?.st === 'go' && this.dive1.f === f) { this.dive1.st = 'no'; this.emit({ k: 'divemiss', pid: f.pid }); } this.replan(); }
   }
   replan() { const hr = this.path.hr; if (hr >= 0 && this.robbing()) { this.primary.plan = { ...this.primary.plan, mode: 'watch' }; return; } this.assign(); }
   take(f, quiet, mode) {
@@ -351,7 +379,7 @@ export class Play {
     else if (f.cover >= 0) { const B = baseXZ(f.cover); tx = B.x * 0.97; tz = f.cover === 0 ? -0.5 : f.cover === 2 ? B.z + 0.4 : B.z; }
     const dx = tx - f.x, dz = tz - f.z, d = hyp(dx, dz);
     if (d > 0.15) {
-      const v = Math.min(f.spd, d / DT); f.x += (dx / d) * v * DT; f.z += (dz / d) * v * DT; f.rot = Math.atan2(dx, dz); this.setAnim(f, 'run');
+      const v = Math.min(this.foulOut ? 2.2 : this.dive1?.st === 'go' && this.dive1.f === f && this.inAir ? f.spd * GAMBLE.boost : f.spd, d / DT); f.x += (dx / d) * v * DT; f.z += (dz / d) * v * DT; f.rot = Math.atan2(dx, dz); this.setAnim(f, 'run');
       const r = hyp(f.x, f.z), m = f.z < 0 ? fenceDist(angOf(f.x, f.z)) - 0.8 : 99; if (r > m) { f.x *= m / r; f.z *= m / r; }
     } else {
       f.rot = Math.atan2(this.ball.x - f.x, this.ball.z - f.z);
@@ -367,6 +395,16 @@ export class Play {
     if (this.holder && still && !this.thrPend && (!OF[this.holder.pos] || this.holder.heldT > 2)) { this.quiet += DT; if (this.quiet > 0.55) this.done = true; } else this.quiet = 0;
     if (this.t > 26) { if (this.log.hr) for (const r of L) r.s = 4; for (const r of L) { r.s = clamp(Math.round(r.s), Math.max(1, r.start), 4); if (r.s >= 4) { r.scored = true; this.runs.push({ r, t: this.t }); } } this.log.timeout = true; this.done = true; }
   }
+  // 跑者小視窗：每位跑者的位置、目標與把握（go 上壘中、can 可以推進、stay 站住）
+  runners() {
+    return this.R.map(r => {
+      if (r.out) return { pid: r.pid, start: r.start, s: r.s, st: 'out', at: r.at }; if (r.scored) return { pid: r.pid, start: r.start, s: 4, st: 'home', at: r.at };
+      const on = Math.abs(r.s - Math.round(r.s)) < 0.03 && Math.abs(r.goal - r.s) < 0.03, back = r.tag || r.goal < r.s - 0.02, b = Math.min(4, back ? Math.floor(r.s) : Math.floor(r.s + (on ? 0.05 : 1e-3)) + 1), m = this.ballTime(b) - this.runTime(r, b), lv = m > 0.42 ? 2 : m > 0 ? 1 : 0;
+      return { pid: r.pid, start: r.start, s: r.s, to: b, back, lv, st: on || Math.abs(r.goal - r.s) < 1e-3 ? (this.inAir && this.batted ? 'wait' : 'stay') : 'go' };
+    });
+  }
+  // 界外球判定後，球繼續飛完
+  coast() { if (this.path && this.pi < this.path.n - 1) { this.pi++; at(this.path, this.pi, this.ball); } }
   // 第三出局若為封殺/打者未上一壘，得分不算
   validRuns() {
     const o = this.log.outsBy; if (this.outs >= 3 && o.length) { const last = o[o.length - 1]; if (last.batterBefore1 || last.force) return []; return this.runs.filter(r => r.t <= last.t); }

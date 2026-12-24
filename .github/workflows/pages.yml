@@ -1,0 +1,20 @@
+# 下載頁與手機版：main 更新時自動發布到 GitHub Pages
+name: 發布網頁
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: pages, cancel-in-progress: true }
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: '${{ steps.d.outputs.page_url }}' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm ci && npm test && npm run release
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: release }
+      - id: d
+        uses: actions/deploy-pages@v5

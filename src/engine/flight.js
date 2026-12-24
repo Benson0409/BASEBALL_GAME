@@ -1,4 +1,4 @@
-import { fenceDist, FENCE_H, angOf, isFair } from './field.js';
+import { fenceDist, FENCE_H, angOf, isFair, standOff, standY, NET } from './field.js';
 export const HZ = 60, DT = 1 / HZ;
 // 空氣阻力刻意調低、重力略加重：球到後段仍有速度，距離與真實相近但飛得更俐落
 const G = 11.6, KD = 0.0031, KL = 0.0011;
@@ -7,7 +7,7 @@ const G = 11.6, KD = 0.0031, KL = 0.0011;
 export function flyPath(p0, v0, { spin = 0, sec = 11, batted = false } = {}) {
   let { x, y, z } = p0, [vx, vy, vz] = v0;
   const pts = [], n = Math.round(sec * HZ);
-  const r = { pts, bounce: -1, wall: -1, hr: -1, grd: false, rest: n, fair: null, foulAt: -1, dist: 0, land: null, apex: y, spd: [] };
+  const r = { pts, bounce: -1, wall: -1, hr: -1, grd: false, rest: n, stand: -1, fair: null, foulAt: -1, dist: 0, land: null, apex: y, spd: [] };
   let rolling = false, bounces = 0;
   for (let i = 0; i <= n; i++) {
     pts.push(x, y, z); const sp = Math.hypot(vx, vy, vz); r.spd.push(sp); if (y > r.apex) r.apex = y;
@@ -28,6 +28,14 @@ export function flyPath(p0, v0, { spin = 0, sec = 11, batted = false } = {}) {
       if (batted && r.fair === null && (z > 0.5 || Math.abs(x) > -z + 4)) { r.fair = false; r.foulAt = i + 1; }
       if (batted && r.fair === null && Math.hypot(x, z) > 27.4) { r.fair = isFair(x, z); if (!r.fair) r.foulAt = i + 1; }
       const keep = bounces > 1 ? 0.94 : Math.abs(vy) > 14 ? 0.74 : 0.86; vy = Math.abs(vy) * 0.42; vx *= keep; vz *= keep; if (vy < 1.1) { rolling = true; vy = 0; }
+    }
+    if (batted && r.fair !== true && r.hr < 0 && Math.abs(x) > -z + 2) { // 界外：本壘後方護網與看台
+      if (z > NET.z && pz <= NET.z && y < NET.y && Math.abs(x) < NET.x) { z = NET.z - 0.1; vz *= -0.12; vx *= 0.3; vy *= 0.4; }
+      const off = standOff(x, z);
+      if (off > 0) {
+        if (y < 1.7 && off < 0.9) { x = px; z = pz; vx *= -0.3; vz *= -0.3; } // 看台前的矮牆
+        else if (y <= standY(off)) { pts.push(x, y, z); r.spd.push(sp); r.stand = r.rest = i + 1; r.fair = false; if (r.foulAt < 0) r.foulAt = i + 1; if (r.bounce < 0) { r.bounce = i + 1; r.land = { x, z }; r.dist = Math.hypot(x, z); } break; }
+      }
     }
     if (batted && r.fair === null && bounces > 0 && Math.hypot(x, z) > 27.4) { r.fair = isFair(x, z); if (!r.fair) r.foulAt = i + 1; }
     const d = Math.hypot(x, z);
