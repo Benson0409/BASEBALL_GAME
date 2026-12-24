@@ -6,7 +6,7 @@ on:
 permissions: { contents: read }
 jobs:
   app:
-    strategy: { fail-fast: false, matrix: { include: [{ os: windows-latest, cmd: win, file: BASEBALL_GAME-Windows.exe }, { os: macos-15, cmd: mac, file: BASEBALL_GAME-macOS.dmg }] } }
+    strategy: { fail-fast: false, matrix: { include: [{ os: windows-latest, cmd: win, file: BASEBALL_GAME-Windows.exe }, { os: macos-15-intel, cmd: mac, file: BASEBALL_GAME-macOS.dmg }] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults: { run: { shell: bash } }
