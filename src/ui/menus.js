@@ -730,11 +730,12 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
       group('投球', el('ul', '', instruction(['1–5', '點選'], '選擇球種'), instruction(['滑鼠'], '移動投球目標'), instruction(['Z', 'X', 'C'], '牽制一壘、二壘、三壘'), instruction(['T'], '教練暫停，投手恢復體力'), instruction(['壓力'], '壘上有人或體力低，集氣條會變快'), instruction(['紅', '藍'], '打者的熱區與冷區')), flow),
       group('打擊', el('ul', '', instruction(['滑鼠'], '移動球棒'), instruction(['綠', '黃', '紅'], '甜蜜點、普通、打不好的位置'), instruction(['左鍵'], '一般揮擊'),
         instruction(['右鍵'], '強力揮擊'), instruction(['空白鍵'], '接觸打擊'), instruction(['B'], '短打'), instruction(['Q'], '開啟戰術板'))),
-      group('跑壘', el('ul', '', instruction(['滾輪上', 'E'], '全部前進'), instruction(['滾輪下', 'R'], '全部回壘'))),
+      group('跑壘', el('ul', '', instruction(['滾輪上', 'E'], '全部前進'), instruction(['滾輪下', 'R'], '全部回壘'), instruction(['點跑者'], '球飛到外野時會出現跑者小視窗，點頭像就只指揮他'))),
       group('守備', el('ul', '', instruction(['1', '2', '3', '4'], '依序傳一壘、二壘、三壘、本壘'),
-        instruction(['W', 'A', 'S', 'D'], '手動模式移動'), instruction(['空白鍵'], '手動模式飛撲'))),
+        instruction(['空白鍵', 'S'], '出現提示時：飛撲賭一把，或穩穩接'), instruction(['W', 'A', 'S', 'D'], '手動模式移動，空白鍵飛撲'))),
       group('氣勢必殺', el('ul', '', instruction(['G'], '氣勢集滿時發動'), instruction(['投手'], '火焰魔球：更快、更難打'), instruction(['打者'], '必殺打擊：更準、更遠')),
         el('p', 'mn-help-note', '三振、安打、美技與得分都會累積氣勢。可在暫停選單關閉。')),
+      Object.assign(group('手機', el('ul', '', instruction(['拖曳'], '在畫面任何地方滑動來瞄準'), instruction(['右下按鈕'], '揮棒、投球、飛撲'), instruction(['左側搖桿'], '手動守備時移動野手'))), { className: 'mn-help-group mn-help-phone' }),
       group('重播與暫停', el('ul', '', instruction(['V'], '跳過重播、慶祝或場間演出'), instruction(['F'], '加快比賽'), instruction(['Esc'], '暫停')))));
   }
 

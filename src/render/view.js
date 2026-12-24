@@ -49,10 +49,11 @@ export class View {
     const sm = new THREE.MeshBasicMaterial({ color: '#0a1410', transparent: true, opacity: 0.3, depthWrite: false }); this.sh = new THREE.InstancedMesh(new THREE.CircleGeometry(0.42, 18).rotateX(-Math.PI / 2), sm, 20); this.sh.frustumCulled = false; this.sh.renderOrder = 1; this.scene.add(this.sh);
     this.mark = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.05, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffb23e', transparent: true, opacity: 0.9, depthWrite: false })); this.mark.visible = false; this.scene.add(this.mark);
     this.you = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.5, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: '#ffb23e' })); this.you.visible = false; this.scene.add(this.you);
+    if (canvas.after) { const s = (this.sn = document.createElement('canvas')); s.id = 'snap'; s.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;opacity:0'; canvas.after(s); this.snx = s.getContext('2d', { alpha: false }); }
     this.stage = new Stage(this); this.post = new Post(this.r); this.resize(); addEventListener('resize', () => this.resize());
   }
   resize() { const w = innerWidth, h = innerHeight; this.r.setPixelRatio(this.dpr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.scene.userData.h = (h * this.dpr) / 2; if (this.gfx.post) this.post.size(w * this.dpr, h * this.dpr); }
-  setQuality(q = 'auto') { const auto = q === 'auto'; if (this.q === q) return; this.q = q; this.auto = auto; this.locked = false; this.tryFrom = null; this.dpr = Math.min(devicePixelRatio || 1, q === 'high' ? 2 : 1.5); this.setTier(auto ? 'high' : q); }
+  setQuality(q = 'auto') { const auto = q === 'auto'; if (this.q === q) return; this.q = q; this.auto = auto; this.locked = false; this.tryFrom = null; this.dpr = Math.min(devicePixelRatio || 1, q === 'high' ? 2 : 1.5); this.setTier(auto ? (this.phone ? 'mid' : 'high') : q); }
   setTier(t) { this.tier = t; this.gfx = GFX[t]; this.applyTier(); this.resize(); }
   applyTier() { const s = this.stad, g = this.gfx; if (!s) return; if (s.sun.shadow.mapSize.x !== g.shadow) { s.sun.shadow.mapSize.set(g.shadow, g.shadow); s.sun.shadow.map?.dispose(); s.sun.shadow.map = null; } if (s.blades) s.blades.visible = g.blades; }
   setStadium(theme, home, away) {
@@ -83,7 +84,7 @@ export class View {
     this.sh.count = n; this.sh.instanceMatrix.needsUpdate = true; this.fx.setTrail(!!F.tr && !F.hold, F.col || '#ffffff', F.tr === 2 ? 0.95 : 0.6); this.fx.update(dt, this.cam, bp, R * (F.tr === 2 ? 1.6 : 1) * trailScale); this.stad?.update(dt, this.t);
     if (this.you.visible) { this.you.rotation.y += dt * 3; } this.mark.material.opacity = 0.55 + Math.sin(this.t * 9) * 0.3;
     if (this.shake > 0.001) { this.cam.position.x += (Math.random() - 0.5) * this.shake; this.cam.position.y += (Math.random() - 0.5) * this.shake; this.shake *= Math.exp(-9 * dt); }
-    if (this.gfx.post) this.post.render(this.scene, this.cam, this.foc); else this.r.render(this.scene, this.cam); this.perf(dt);
+    if (this.gfx.post) this.post.render(this.scene, this.cam, this.foc); else this.r.render(this.scene, this.cam); this.drawn = true; this.perf(dt);
   }
   // 慣性：引擎裡的起步、急停、接球位移是瞬間的，畫面上用彈簧把落差平順吃掉
   follow(c, e, x, z, dt) {
@@ -122,13 +123,27 @@ export class View {
     if (this.ft > 19 && this.auto && this.tier !== 'low') { this.setTier(this.tier === 'high' ? 'mid' : 'low'); this.ft = 16; return; }
     if (this.ft > 20 && this.auto && this.dpr > 0.75) { this.tryFrom = { ft: this.ft, dpr: this.dpr }; this.dpr = Math.max(0.75, this.dpr * 0.8); this.resize(); }
   }
-  setCam(pos, look, fov, k = 0, dt = 0) { if (!k) { this.cam.position.copy(pos); this.look.copy(look); this.cam.fov = fov; } else { const a = 1 - Math.exp(-k * dt); this.cam.position.lerp(pos, a); this.look.lerp(look, a); this.cam.fov = damp(this.cam.fov, fov, k, dt); } this.cam.lookAt(this.look); this.cam.updateProjectionMatrix(); }
+  setCam(pos, look, fov, k = 0, dt = 0) { if (!k) { if (this.jumped(pos, look, fov)) this.snap(); this.cam.position.copy(pos); this.look.copy(look); this.cam.fov = fov; } else { const a = 1 - Math.exp(-k * dt); this.cam.position.lerp(pos, a); this.look.lerp(look, a); this.cam.fov = damp(this.cam.fov, fov, k, dt); } this.cam.lookAt(this.look); this.cam.updateProjectionMatrix(); }
+  // 換鏡頭時把上一個畫面留住再淡掉。hold 秒內完全蓋住（棒球轉場掃過前用），之後 fade 秒淡出
+  snap(hold = 0, fade = 0.24) {
+    if (!this.sn || !this.stad || document.hidden || !this.drawn) return; const now = performance.now(); if (now < (this.snT || 0)) return; this.snT = now + 90 + hold * 1000;
+    if (this.gfx.post) this.post.render(this.scene, this.cam, this.foc); else this.r.render(this.scene, this.cam);
+    const c = this.r.domElement, s = this.sn; if (s.width !== c.width || s.height !== c.height) { s.width = c.width; s.height = c.height; } this.snx.drawImage(c, 0, 0);
+    const T = (hold + fade) * 1000; this.snA?.cancel(); this.snA = s.animate([{ opacity: 1 }, { opacity: 1, offset: hold / (hold + fade), easing: 'ease-in-out' }, { opacity: 0 }], { duration: T });
+  }
+  // 鏡頭瞬間跳到別處（不是平移）時自動淡接
+  jumped(pos, look, fov) { const a = this.cam.position, d = a.distanceTo(pos); if (d > 2.5 || Math.abs(this.cam.fov - fov) > 9) return true; const u = (this._ju ||= V()).subVectors(this.look, a).normalize(), w = (this._jw ||= V()).subVectors(look, pos).normalize(); return u.dot(w) < 0.965; }
   // 常用機位
   camBat(side, dt, cut) { this.foc.set(45, 125, 0.55, 0); const wide = clamp(1.6 / this.cam.aspect, 1, 1.4); this.setCam(V(0.0, 1.62, 5.3), V(0, 1.02, -6), 27 * wide, cut ? 0 : 6, dt); }
   camPitch(dt, cut, lefty) { this.foc.set(31, 45, 0.8, 0); const s = lefty ? -1 : 1, wide = clamp(1.6 / this.cam.aspect, 1, 1.4); this.setCam(V(1.42 * s, 2.7, -26.5), V(-0.03 * s, 0.93, 0), 6.7 * wide, cut ? 0 : 6, dt); }
   camPlay(F, dt, cut, focus) { this.foc.z = 0;
     const b = F.b, d = Math.hypot(b.x, b.z), hi = clamp(b.y, 0, 34), tgt = V(b.x * 0.72, Math.min(hi * 0.55, 13), Math.min(-9, b.z * 0.82)); if (focus) tgt.lerp(V(focus.x, 1, focus.z), 0.3);
     const pos = V(b.x * 0.16, 12.5 + d * 0.055, 15.5 - d * 0.16); const D = pos.distanceTo(tgt); this.setCam(pos, tgt, clamp(2 * Math.atan((11.5 + hi * 0.4) / D) * 57.3, 17, 58), cut ? 0 : 3.6, dt);
+  }
+  // 界外球：鏡頭留在場內轉頭跟球，看球飛進看台。back=飛向本壘後方，改從投手丘前往回看
+  camFoul(F, dt, cut, back) {
+    this.foc.z = 0; const b = F.b, pos = back ? V(b.x * 0.05, 3.6, -21) : V(b.x * 0.04, 4.6, 9.5), tgt = V(b.x, Math.max(1.2, b.y * 0.94), b.z), D = Math.max(6, pos.distanceTo(tgt));
+    this.setCam(pos, tgt, clamp(2 * Math.atan(8.5 / D) * 57.3, 17, 46), cut ? 0 : 7, dt);
   }
   camTitle() { this.foc.z = 0; const t = this.t * 0.05; this.setCam(V(Math.sin(t) * 46, 17 + Math.sin(t * 1.7) * 5, -38 + Math.cos(t) * 46), V(Math.sin(t) * -16, 5, -52 - Math.cos(t) * 12), 50); }
   project(x, y, z, o = {}) { const v = this._pv || (this._pv = V()); v.set(x, y, z).project(this.cam); o.x = (v.x + 1) * 0.5 * innerWidth; o.y = (1 - v.y) * 0.5 * innerHeight; o.vis = v.z < 1; return o; }

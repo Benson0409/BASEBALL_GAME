@@ -2,30 +2,50 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>棒球大亂鬥 - 下載</title>
-<meta name="description" content="卡通風格 3D 棒球遊戲，免安裝、可離線遊玩。">
+<meta name="description" content="卡通風格 3D 棒球遊戲，Windows、macOS、手機都能玩，不用連網。">
+<link rel="icon" href="play/icon-192.png">
 <style>
   :root { --field:#2f7d4a; --field2:#38905a; --clay:#c8693a; --ink:#101e1f; --cream:#f8edcf; --or:#ffad63; }
-  * { box-sizing:border-box; } body { margin:0; min-height:100vh; display:flex; flex-direction:column; justify-content:center; font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif; color:var(--cream); background:repeating-linear-gradient(90deg,var(--field) 0 9vw,var(--field2) 9vw 18vw); overflow-x:hidden; }
-  main { position:relative; padding:clamp(28px,7vw,96px); max-width:1080px; }
+  * { box-sizing:border-box; } body { margin:0; min-height:100vh; font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; color:var(--cream); background:repeating-linear-gradient(90deg,var(--field) 0 9vw,var(--field2) 9vw 18vw); overflow-x:hidden; }
+  main { position:relative; padding:clamp(24px,5vw,72px) clamp(20px,6vw,88px); display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.05fr); gap:clamp(24px,4vw,60px); align-items:center; max-width:1440px; margin:auto; }
   .plate { position:fixed; right:-12vmin; bottom:-16vmin; width:86vmin; aspect-ratio:1; background:var(--clay); rotate:45deg; border:1.6vmin solid var(--cream); border-radius:4vmin; z-index:-1; }
-  h1 { margin:0; font-size:clamp(46px,10vw,118px); font-weight:900; line-height:1.02; letter-spacing:-.02em; text-shadow:0 .06em 0 var(--ink); }
-  p { font-size:clamp(17px,2.1vw,22px); line-height:1.7; max-width:30em; margin:22px 0 34px; text-shadow:0 1px 3px #0008; }
-  .go { display:flex; flex-wrap:wrap; gap:16px; } a.b { display:inline-block; padding:18px 34px; border-radius:40px; font-weight:900; font-size:22px; text-decoration:none; color:var(--ink); background:var(--or); border:4px solid var(--ink); box-shadow:0 6px 0 var(--ink); transition:translate .12s,box-shadow .12s; } a.b.s { background:var(--cream); }
-  a.b:hover { translate:0 2px; box-shadow:0 4px 0 var(--ink); } a.b:active { translate:0 6px; box-shadow:none; } a.b:focus-visible { outline:4px solid #fff; outline-offset:4px; }
-  ol { margin:40px 0 0; padding:20px 26px 20px 48px; max-width:34em; background:var(--ink); border-radius:22px; font-size:17px; line-height:1.9; } small { display:block; margin-top:22px; font-size:14px; line-height:1.7; max-width:44em; text-shadow:0 1px 3px #000a; }
+  h1 { margin:0; font-size:clamp(44px,7.4vw,104px); font-weight:900; line-height:1.02; letter-spacing:-.02em; text-shadow:0 .06em 0 var(--ink); }
+  p { font-size:clamp(17px,1.6vw,21px); line-height:1.7; margin:18px 0 26px; text-shadow:0 1px 3px #0008; }
+  .go { display:flex; flex-wrap:wrap; gap:14px; } a.b { display:inline-block; padding:15px 28px; border-radius:40px; font-weight:900; font-size:20px; text-decoration:none; color:var(--ink); background:var(--cream); border:4px solid var(--ink); box-shadow:0 6px 0 var(--ink); transition:translate .12s,box-shadow .12s; } a.b.on { background:var(--or); order:-1; }
+  a.b:hover { translate:0 2px; box-shadow:0 4px 0 var(--ink); } a.b:active { translate:0 6px; box-shadow:none; } a:focus-visible { outline:4px solid #fff; outline-offset:4px; }
+  img { width:100%; height:auto; display:block; border:6px solid var(--ink); border-radius:26px; box-shadow:0 12px 0 #101e1f99; }
+  .how { grid-column:1/-1; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); background:var(--ink); border-radius:26px; padding:10px 0; } .how section { padding:16px 28px 20px; } .how section + section { border-left:2px dashed #ffffff26; } h2 { margin:0 0 8px; font-size:21px; color:var(--or); } ol,ul { margin:0; padding-left:1.3em; font-size:16.5px; line-height:1.75; }
+  small { grid-column:1/-1; font-size:14.5px; line-height:1.7; text-shadow:0 1px 3px #000a; } small a { color:inherit; }
+  @media (max-width:900px) { main, .how { grid-template-columns:minmax(0,1fr); } .how section + section { border-left:0; border-top:2px dashed #ffffff26; } }
   @media (prefers-reduced-motion:reduce) { a.b { transition:none; } }
 </style>
 </head>
 <body>
 <div class="plate"></div>
 <main>
-  <h1>棒球大亂鬥</h1>
-  <p>中職、日職、美職 48 隊。自己投、自己打，也可以組一支全明星隊挑戰電腦。</p>
-  <div class="go"><a class="b" href="BASEBALL_GAME.html" download="棒球大亂鬥.html">下載遊戲</a><a class="b s" href="BASEBALL_GAME.html">直接線上玩</a></div>
-  <ol><li>按「下載遊戲」，會得到一個檔案。</li><li>用電腦的 Chrome 或 Edge 打開它，不用安裝，也不用連網。</li><li>需要滑鼠和鍵盤，手機不適合。</li></ol>
-  <small>非官方的同好作品，與各聯盟、球團及球員無關，僅供個人娛樂。</small>
+  <div>
+    <h1>棒球大亂鬥</h1>
+    <p>中職、日職、美職 48 隊。自己投、自己打，也可以組一支全明星隊挑戰電腦。</p>
+    <div class="go">
+      <a class="b on" data-os="web" href="play/">直接玩</a>
+      <a class="b" data-os="win" href="https://github.com/Benson0409/BASEBALL_GAME/releases/latest/download/BASEBALL_GAME-Windows.exe">Windows 版</a>
+      <a class="b" data-os="mac" href="https://github.com/Benson0409/BASEBALL_GAME/releases/latest/download/BASEBALL_GAME-macOS.dmg">macOS 版</a>
+    </div>
+  </div>
+  <img src="shot.jpg" width="1280" height="720" alt="打擊畫面：打者、投手與好球帶">
+  <div class="how">
+    <section><h2>手機</h2><ol><li>用手機打開這一頁，按「直接玩」。</li><li>iPhone 用 Safari：按分享，選「加入主畫面」。Android 用 Chrome：按右上角選單，選「安裝應用程式」或「加到主畫面」。</li><li>從主畫面打開，把手機轉橫。裝好以後不用連網。</li></ol></section>
+    <section><h2>Windows</h2><ol><li>下載後打開檔案，會自動安裝並放到桌面。</li><li>第一次可能出現藍色的 SmartScreen 視窗：按「其他資訊」，再按「仍要執行」。</li></ol></section>
+    <section><h2>macOS</h2><ol><li>打開下載的檔案，把遊戲拖進「應用程式」。</li><li>第一次會被系統擋下：到「系統設定」的「隱私權與安全性」，往下找到遊戲，按「仍要打開」。</li></ol></section>
+  </div>
+  <small>出現安全提醒是因為遊戲沒有購買開發者簽章。不想安裝的話，也可以下載<a href="https://github.com/Benson0409/BASEBALL_GAME/releases/latest/download/BASEBALL_GAME.html">單一網頁檔</a>，用電腦的 Chrome 或 Edge 打開。<a href="https://github.com/Benson0409/BASEBALL_GAME">原始碼</a><br>非官方的同好作品，與各聯盟、球團及球員無關，僅供個人娛樂。</small>
 </main>
+<script>
+  // 依裝置把最適合的按鈕排第一個
+  const u = navigator.userAgent, phone = /Android|iPhone|iPad/.test(u) || (/Mac/.test(u) && navigator.maxTouchPoints > 1), os = phone ? 'web' : /Windows/.test(u) ? 'win' : /Mac/.test(u) ? 'mac' : 'web';
+  for (const a of document.querySelectorAll('[data-os]')) a.classList.toggle('on', a.dataset.os === os);
+</script>
 </body>
 </html>

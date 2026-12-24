@@ -1,0 +1,20 @@
+{
+  "name": "棒球大亂鬥",
+  "short_name": "棒球大亂鬥",
+  "description": "卡通風格 3D 棒球遊戲，安裝後不用連網也能玩。",
+  "lang": "zh-Hant",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#101e1f",
+  "theme_color": "#101e1f",
+  "categories": ["games", "sports"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
