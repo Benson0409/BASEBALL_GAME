@@ -1,14 +1,15 @@
 // 無畫面自動對戰：驗證規則不變量並統計平衡
 import fs from 'node:fs';
 import { Match, makeRng } from '../src/engine/match.js';
-import { autoLineup } from '../src/ui/lineup.js';
-const N = +(process.argv[2] || 40), seed0 = +(process.argv[3] || 1), inn = +(process.argv[4] || 9), diff = process.argv[5] || 'pro';
+import { autoLineup } from '../src/ui/lineup.js'; import { SKILLS } from '../src/engine/skills.js';
+const N = +(process.argv[2] || 40), seed0 = +(process.argv[3] || 1), inn = +(process.argv[4] || 9), diff = process.argv[5] || 'pro', skills = process.argv[6] === 'skills'; // 第六個參數 skills＝特殊能力大亂鬥
 const teams = JSON.parse(fs.readFileSync(new URL('../src/data/teams.json', import.meta.url))).teams;
 const S = { g: 0, pa: 0, ab: 0, h: 0, d: 0, t: 0, hr: 0, bb: 0, so: 0, r: 0, sb: 0, cs: 0, dp: 0, gem: 0, err: 0, pitches: 0, timeouts: 0, hw: 0, tie: 0, labels: {}, foul: 0, sw: 0, miss: 0 }; const bad = [];
+const K = {}, track = m => { let used = []; const end = (r, all = true) => { const hold = all ? [] : used.filter(id => SKILLS[id].t === 'b' && m.sk.b === id); for (const id of used.filter(id => !hold.includes(id))) { const q = K[id]; if (r?.type === 'hr') q.hr++; else if (r?.type === 'hit') q.h++; else if (r?.outs) q.o++; else q.x++; q.r += r?.runs || 0; } used = hold; }; m.on(e => { if (e.k === 'skill') { (K[e.id] ||= { n: 0, h: 0, hr: 0, o: 0, x: 0, r: 0 }).n++; used.push(e.id); } if (e.k === 'so') end({ outs: 1 }); if (e.k === 'result') end(e.r); if (e.k === 'next' || e.k === 'half') end(null, false); }); };
 const t0 = Date.now();
 for (let g = 0; g < N; g++) {
   const rng = makeRng(seed0 * 10007 + g), a = teams[Math.floor(rng() * teams.length)]; let b = a; while (b === a) b = teams[Math.floor(rng() * teams.length)];
-  const m = new Match({ away: autoLineup(a), home: autoLineup(b), innings: inn, rng, difficulty: diff }); let runs = 0;
+  const m = new Match({ away: autoLineup(a), home: autoLineup(b), innings: inn, rng, difficulty: diff, skills }); let runs = 0; if (skills) track(m);
   m.on(e => { if (e.k === 'run') runs++; if (e.k === 'result') { S.labels[e.r.label] = (S.labels[e.r.label] || 0) + 1; if (e.r.type === 'cs') S.cs++; } if (e.k === 'swing') S.sw++; if (e.k === 'strike' && e.swung) S.miss++; if (e.k === 'foul') S.foul++; });
   // 帳目平衡：每半局 上場打者＋突破僵局跑者＝出局＋得分＋殘壘
   const H = { pa: 0, run: 0, inn: 1, half: 0, auto: 0 }; const paOf = h => [...m.T[h].batStats.values()].reduce((a, x) => a + x.pa, 0); let pa0 = 0, r0 = 0, lastB = 0, lastO = 0;
@@ -24,4 +25,5 @@ for (let g = 0; g < N; g++) {
 const f = (x, n = 3) => (x || 0).toFixed(n);
 console.log(`${S.g}場 ${Date.now() - t0}ms | AVG ${f(S.h / S.ab)} OBP ${f((S.h + S.bb) / S.pa)} SLG ${f((S.h + S.d + 2 * S.t + 3 * S.hr) / S.ab)} | K% ${f((100 * S.so) / S.pa, 1)} BB% ${f((100 * S.bb) / S.pa, 1)} HR% ${f((100 * S.hr) / S.pa, 1)} | 每隊每場 得分${f(S.r / S.g / 2, 2)} 安打${f(S.h / S.g / 2, 1)} 二安${f(S.d / S.g / 2, 1)} 三安${f(S.t / S.g / 2, 2)} 轟${f(S.hr / S.g / 2, 2)} 失誤${f(S.err / S.g / 2, 2)} 美技${f(S.gem / S.g / 2, 2)} 盜${f(S.sb / S.g / 2, 2)}/${f(S.cs / S.g / 2, 2)} 用球${f(S.pitches / S.g / 2, 0)} | 揮空率 ${f((100 * S.miss) / S.sw, 0)}% 界外率 ${f((100 * S.foul) / S.sw, 0)}% | 主勝${S.hw} 和${S.tie} 逾時${S.timeouts}`);
 console.log(Object.entries(S.labels).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}:${f(v / S.g, 2)}`).join(' '));
+if (skills) { console.log('技能　每場次數｜安打 全壘打 出局 其他（每次）'); for (const [k, q] of Object.entries(K).sort()) console.log(`${k.padEnd(8)} ${f(q.n / S.g, 2)}　${f(q.h / q.n, 2)} ${f(q.hr / q.n, 2)} ${f(q.o / q.n, 2)} ${f(q.x / q.n, 2)}`); }
 if (bad.length) { console.log('錯誤', bad.length); console.log(bad.slice(0, 6).join('\n')); process.exitCode = 1; }

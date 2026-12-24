@@ -1,0 +1,11 @@
+// 能力圖示：全部是自己畫的簡單線條圖
+const w = (s, x = '') => `<svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="24" r="22" fill="#0004" stroke="none"/>${s}${x}</svg>`, ball = (x, y, r, f = '#fff') => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" stroke="none"/>`;
+export const ICON = {
+  shadow: w('<g stroke="none" fill="#fff8"><circle cx="12" cy="19" r="5"/><path d="M5 36q0-10 7-10t7 10z"/><circle cx="36" cy="19" r="5"/><path d="M29 36q0-10 7-10t7 10z"/></g><g stroke="none" fill="#fff"><circle cx="24" cy="16" r="6.5"/><path d="M14.5 39q0-14 9.5-14t9.5 14z"/></g>'),
+  sonic: w('<path d="M8 15h12M6 24h14M8 33h12M29 10q8 14 0 28"/>' + ball(33, 24, 7)), lost: w('<ellipse cx="13" cy="24" rx="5" ry="12"/><ellipse cx="35" cy="24" rx="5" ry="12"/><path d="M20 24h2M26 24h2"/>' + ball(35, 24, 4)),
+  melon: w('<path d="M8 18h32a16 16 0 0 1-32 0z" fill="#ff4a5a" stroke="#c9f7b0"/><path d="M17 24v1M24 26v2M31 24v1" stroke="#1a120c"/>'), clock: w('<circle cx="24" cy="24" r="14"/><path d="M24 15v9l6 4"/>'), cousin: w('<path d="M8 20h32M11 20q0 9 6 9t6-9M25 20q0 9 6 9t6-9M17 37q7 5 14 0" fill="#fff3"/>'),
+  giant: w('<path d="M24 7l4 9h-8zM12 40l5-15h14l5 15M17 25l-7-8M31 25l7-8" fill="#fff4"/>'), magic: w('<path d="M12 38 29 19M33 7l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM14 12v6M11 15h6"/>'), split: w(ball(24, 24, 5) + ball(11, 13, 4) + ball(37, 13, 4) + ball(11, 35, 4) + ball(37, 35, 4)),
+  bat: w('<path d="M12 37 16 33M15 30 28 11a7 7 0 0 1 10 9L19 34z" fill="#fff5"/>'), jet: w('<path d="M9 30h23q8 0 8-5L27 17q-5 6-12 6H9zM8 36h5M18 36h7M30 36h4" fill="#fff4"/>'), meteor: w('<path d="M8 8 23 23M18 7l10 12M7 18l12 10"/>' + ball(31, 31, 9)),
+  warp: w('<path d="M13 9v30M35 9v30M13 24h8M27 24h8" stroke-dasharray="5 6"/><path d="m27 15 9 9-9 9" />'), glove: w('<path d="M13 38q-6-9-3-18 1-4 4-1l1-7q4-4 5 1 2-6 6-1 5-3 5 4l4-2q4 0 3 6-1 12-9 18z" fill="#fff5"/>'), heavy: w('<path d="M24 7v18M16 18l8 9 8-9M9 34h30M14 40h20"/>'),
+  gum: w('<path d="M10 37q14 6 28 0M16 35l2-13M24 37V22M32 35l-2-13"/>' + ball(24, 15, 8, '#ffc4e2')), express: w('<path d="M27 6 12 27h10l-3 15 17-22H25z" fill="#fff" stroke-width="2"/>'), undo: w('<path d="M12 21a14 14 0 1 1-1 9M12 11v10h10"/>'),
+};

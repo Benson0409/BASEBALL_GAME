@@ -268,7 +268,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
   const selections = Object.fromEntries(['away', 'home'].map((side, index) => [side, {
     league: defaults[index]?.league ?? 'CPBL', ids: { [defaults[index]?.league]: defaults[index]?.id },
   }]));
-  const settings = { userSide: 'home', innings: 3, difficulty: 'pro', theme: themes[0]?.id, fielding: 'auto', watch: false };
+  const settings = { skills: false, userSide: 'home', innings: 3, difficulty: 'pro', theme: themes[0]?.id, fielding: 'auto', watch: false };
   const sideLabels = { away: '客隊', home: '主隊' };
   let gameLineups;
   let lineupSide = 'away';
