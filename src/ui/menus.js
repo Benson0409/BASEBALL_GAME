@@ -770,7 +770,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
         instruction(['空白鍵', 'S'], '出現提示時：飛撲賭一把，或穩穩接'), instruction(['W', 'A', 'S', 'D'], '手動模式移動，空白鍵飛撲'))),
       group('氣勢必殺', el('ul', '', instruction(['G'], '氣勢集滿時發動'), instruction(['投手'], '火焰魔球：更快、更難打'), instruction(['打者'], '必殺打擊：更準、更遠')),
         el('p', 'mn-help-note', '三振、安打、美技與得分都會累積氣勢。可在暫停選單關閉。')),
-      group('特殊能力大亂鬥', el('ul', '', instruction(['空白鍵'], '跳出詢問時發動技能，也可以直接點'), instruction(['S'], '這次先不用，或等時間到'), instruction(['冷卻'], '用過的招要隔幾球才能再用'), instruction(['專屬'], '球員自己的技能，能力越高越強、冷卻越短')), button('看全部 30 招', () => showSkills(), { className: 'mn-quiet' })),
+      group('特殊能力大亂鬥', el('ul', '', instruction(['空白鍵'], '跳出詢問時發動技能，也可以直接點'), instruction(['S'], '這次先不用，或等時間到'), instruction(['對決'], '打者和守備都放招時比力量，輸的招式無效'), instruction(['冷卻'], '用過的招要隔幾球才能再用'), instruction(['專屬'], '球員自己的技能，能力越高越強、冷卻越短')), button('看全部 30 招', () => showSkills(), { className: 'mn-quiet' })),
       Object.assign(group('手機', el('ul', '', instruction(['滑動'], '在畫面任何地方滑動來瞄準'), instruction(['點一下'], '點好球帶附近，準星直接移過去；集氣時點哪裡都算按下'), instruction(['右下按鈕'], '揮棒、投球、飛撲'), instruction(['放開就揮'], '在設定的「手機揮棒」開啟，單手就能打'), instruction(['左側滑動'], '手動守備時移動野手'))), { className: 'mn-help-group mn-help-phone' }),
       group('裁判與重播判決', el('ul', '', instruction(['空白鍵'], '壘上判決很接近時提出挑戰，看慢動作重播'), instruction(['S'], '接受判決'), instruction(['2 次'], '每隊每場的挑戰次數，改判成功不扣'))),
       group('天氣', el('ul', '', instruction(['風'], '右上角箭頭是風向，順風球飛得遠，逆風會被吹回來'), instruction(['雨', '雪'], '滾地球變慢、彈跳變低'), instruction(['室內'], '城市巨蛋與星光巨蛋不受天氣影響'))),

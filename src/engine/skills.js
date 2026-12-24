@@ -33,6 +33,9 @@ export const SKILLS = {
   swap: { t: 'f', zh: '換位拍手', cd: 18, c: '#5af0c8', c2: '#123c5a', d: '拍一下手，跑者全部回到出發的壘包旁', cry: '啪！你們回去。' },
 };
 export const REST = 5, ASK = 3.4; // 放完一招，同類技能先休息幾球；詢問的秒數
+// 技能對決的力量：招式越強（冷卻越久）、專屬等級越高、球員能力越好，力量越大
+export const force = (id, pw = 1, skill = 60) => (45 + SKILLS[id].cd * 0.6) * pw + skill * 0.4;
+export const KNOCK = new Set(['warp', 'glove', 'heavy', 'stretch', 'pile', 'wall']); // 這些招輸了，人會被轟飛
 export const IDS = { p: [], b: [], f: [] }; for (const [id, s] of Object.entries(SKILLS)) IDS[s.t].push(id);
 
 // 從冷卻好的招式裡隨機抽一招；球員自己的專屬技能比較容易抽到
@@ -47,7 +50,7 @@ export function cpuPitchSkill(m) {
   const id = draw(m, side, 'p', undefined, q => (q === 'clock' ? (m.strikes === 2 ? 4 : 0.2) : q === 'cousin' ? 1 + m.strikes : 1)); if (id) m.useSkill(side, id);
 }
 // 打者（電腦）：打到球時要不要放招
-export const cpuBatSkill = (m, hit) => m.rng() < (hit ? 0.44 + (m.bases[2] || m.bases[3] ? 0.2 : 0) : 0.18) * (0.6 + m.opts.cpuSkill * 0.5);
+export const cpuBatSkill = (m, hit) => m.rng() < (hit ? 0.36 + (m.bases[2] || m.bases[3] ? 0.2 : 0) : 0.18) * (0.6 + m.opts.cpuSkill * 0.5);
 // 這一刻哪些守備技派得上用場
 export function wants(m) {
   const p = m.play, P = p.path, hr = P.hr >= 0 && !P.grd, plan = p.primary?.plan; if (p.log.hr) return p.hrT && p.t > p.hrT + 0.5 ? ['undo'] : []; if (p.t < 0.3 || p.foulOut) return [];

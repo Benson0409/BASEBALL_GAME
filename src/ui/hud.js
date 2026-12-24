@@ -6,7 +6,7 @@ const stars = n => `<svg class="lv-s" viewBox="0 0 100 20" aria-label="${n} 顆�
 import { ICON } from './skill-icons.js';
 import { PITCH, ZONE } from '../engine/pitches.js';
 import { heatOf } from '../engine/heat.js';
-import { portrait } from '../render/portrait.js';
+import { portrait, hero } from '../render/portrait.js';
 import { splash, prepare } from './splash.js';
 import { settingsHTML } from './settings.js';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -60,13 +60,21 @@ export class Hud {
   }
   offer(o) {
     const e = this.$('.of'); this.el.classList.toggle('ofm', !!o); if (!o) { if (!e.hidden) e.hidden = true; this.oo = null; return; }
-    if (this.oo !== o) { this.oo = o; if (o.who) setTimeout(() => prepare(...o.who), 60); const S = o.S; e.style.setProperty('--c', S.c); e.style.setProperty('--c2', S.c2); e.innerHTML = `<div class="of-i">${ICON[o.id]}</div><div class="of-t"><p>${S.sig ? `<i class="lv"><u>專屬</u>${stars(S.lv)}</i>` : '<i class="lv">抽到技能</i>'}<em>用完冷卻 ${S.cd} 球</em></p><b style="--n:${Math.max(6, S.zh.length)}">${S.zh}</b><span>${S.d}</span></div><div class="of-b"><button data-a="use" data-now>${this.touch ? '' : '<kbd>空白鍵</kbd>'}發動</button><button data-a="skip" data-now>${this.touch ? '' : '<kbd>S</kbd>'}先不用</button></div><u class="of-l"></u>`; e.hidden = false; this.pop(e, 1.12); }
+    if (this.oo !== o) { this.oo = o; if (o.who) setTimeout(() => prepare(...o.who), 60); const S = o.S; e.style.setProperty('--c', S.c); e.style.setProperty('--c2', S.c2); e.innerHTML = `<div class="of-i">${ICON[o.id]}</div><div class="of-t"><p>${S.sig ? `<i class="lv"><u>專屬</u>${stars(S.lv)}</i>` : '<i class="lv">抽到技能</i>'}<em>用完冷卻 ${S.cd} 球</em>${o.vs ? `<em class="vs ${o.vs.f > o.vs.b ? 'up' : 'dn'}">力量 你 ${o.vs.f}：對手 ${o.vs.b}</em>` : ''}</p><b style="--n:${Math.max(6, S.zh.length)}">${S.zh}</b><span>${S.d}</span></div><div class="of-b"><button data-a="use" data-now>${this.touch ? '' : '<kbd>空白鍵</kbd>'}發動</button><button data-a="skip" data-now>${this.touch ? '' : '<kbd>S</kbd>'}先不用</button></div><u class="of-l"></u>`; e.hidden = false; this.pop(e, 1.12); }
     e.querySelector('.of-l').style.transform = `scaleX(${Math.max(0, o.left / o.max).toFixed(3)})`;
   }
   // 大招演出
   cut(S, p, T, { role, small } = {}) {
     const e = this.$('.cut'); this.el.classList.toggle('cutm', !!S); if (!S) { e.hidden = true; e.innerHTML = ''; return; } e.className = 'cut on' + (small ? ' sm' : ''); e.style.setProperty('--c', S.c); e.style.setProperty('--c2', S.c2); e.style.setProperty('--n', Math.max(5, S.zh.length));
     e.innerHTML = `<div class="bn"></div><div class="tx"><b>${S.zh}</b><p>${S.d}</p></div>`; splash(e, S, p, T, role, stars); e.hidden = false;
+  }
+  // 技能對決：左邊打者、右邊守備，力量大的把對方推開
+  clashReady(q) { setTimeout(() => hero(q.bp, q.BT, q.S, 'b', 700), 620); setTimeout(() => hero(q.fp, q.FT, { ...q.FS, dir: -1 }, 'f', 700), 840); }
+  clash(q, fast) {
+    const e = this.$('.cut'), put = (k, H) => { if (!H) return; const c = document.createElement('canvas'); c.width = H.width; c.height = H.height; c.getContext('2d').drawImage(H, 0, 0); e.querySelector(`.${k} u`).append(c); };
+    const side = (k, S, p, n, zh, won) => `<div class="${k} ${won ? 'won' : 'lost'}" style="--c:${S.c};--c2:${S.c2};--n:${Math.max(5, [...S.zh].length)}"><u></u><p><small>${zh}　${esc(p.name)}</small><b>${esc(S.zh)}</b><strong>${n}</strong></p></div>`;
+    e.className = 'cut'; e.innerHTML = `<div class="cl ${q.win ? 'f' : 'b'}${fast ? ' fast' : ''}">${side('ca', q.S, q.bp, q.b, '打擊技', !q.win)}${side('cb', q.FS, q.fp, q.f, '守備技', q.win)}<i class="cs"></i><em>${q.win ? '守備擋下來了！' : '打擊壓過去了！'}</em></div>`; e.hidden = false;
+    put('ca', hero(q.bp, q.BT, q.S, 'b', 700)); put('cb', hero(q.fp, q.FT, { ...q.FS, dir: -1 }, 'f', 700));
   }
   // 特寫結束，斜切打開露出球場上的出招動作
   open() { this.$('.cut').classList.replace('on', 'off'); }
