@@ -93,6 +93,17 @@ export class Play {
     }
     return who.pid;
   }
+  // 放這招的會是哪位守備員
+  skillBy(id, S) {
+    if (BIG[id]) return this.bigPlan(id, S?.pw)?.f || this.primary || this.f('P'); if (id !== 'warp') return this.holder || this.primary || this.f('P');
+    const b = this.ball; return (S?.sig && this.F.find(q => q.pid === S.pid)) || this.F.reduce((a, q) => (hyp(q.x - b.x, q.z - b.z) < hyp(a.x - b.x, a.z - b.z) ? q : a));
+  }
+  // 對決輸了：招式失效，去接球的人被轟飛，其他人頓一下
+  skillLost(id, S, knock) {
+    const f = this.skillBy(id, S); if (this.dive1?.st === 'ask') { this.dive1.st = 'no'; this.emit({ k: 'divepick', yes: false, pid: this.dive1.f.pid }); }
+    if (knock && this.ball.mode === 'free') this.knock(f); else f.busy = Math.max(f.busy, 0.5); return f.pid;
+  }
+  knock(f) { const P = this.path, a = at(P, this.pi, {}), c = at(P, Math.min(P.n - 1, this.pi + 3), {}), l = hyp(c.x - a.x, c.z - a.z) || 1; f.dvx = ((c.x - a.x) / l) * 15; f.dvz = ((c.z - a.z) / l) * 15; f.rot = Math.atan2(-f.dvx, -f.dvz); this.setAnim(f, 'dive'); f.at = 0; f.blown = this.t; f.busy = 1.5; f.plan = null; this.replan(); }
   // 巨無霸手套、伸縮神手、分身疊羅漢：找最早能用大範圍撈到球的人
   bigPlan(id = 'glove', pw = 1) {
     const P = this.path, o = {}, [R0, top] = BIG[id], R = R0 * pw, end = P.hr >= 0 ? P.hr : P.n, bounce = P.bounce < 0 ? P.n : P.bounce;
@@ -316,7 +327,7 @@ export class Play {
     if (!mode) return;
     if (this.batted && !this.inAir && this.path.fair !== true && this.log.firstField == null && !isFair(b.x, b.z)) { this.log.foul = true; this.done = true; this.emit({ k: 'foul' }); return; }
     if (this.burn > 0 && this.batted && f.pos !== 'C') { // 隕石打擊：來接的人被轟飛
-      this.burn--; const P = this.path, a = at(P, this.pi, {}), c = at(P, Math.min(P.n - 1, this.pi + 3), {}), l = hyp(c.x - a.x, c.z - a.z) || 1; f.dvx = ((c.x - a.x) / l) * 15; f.dvz = ((c.z - a.z) / l) * 15; f.rot = Math.atan2(-f.dvx, -f.dvz); this.setAnim(f, 'dive'); f.at = 0; f.blown = this.t; f.busy = 1.5; f.plan = null; this.emit({ k: 'blown', pid: f.pid, x: f.x, z: f.z }); this.replan(); return;
+      this.burn--; this.emit({ k: 'blown', pid: f.pid, x: f.x, z: f.z }); this.knock(f); return;
     }
     const air = this.inAir, k = f.r.fld / 99; let pr;
     if (mode === 'big') pr = 1; else if (mode === 'stand') pr = 0.955 + 0.044 * k - Math.max(0, spd - 32) * 0.009 - (air ? 0 : 0.004) - (f.pen || 0);

@@ -5,7 +5,7 @@ import { cpuPitch, cpuSwing, cpuManage, gauss } from './ai.js';
 import { DT } from './flight.js';
 import { BASES } from './field.js';
 import { heatAt } from './heat.js';
-import { SKILLS, REST, ASK, draw, wants, cpuPitchSkill, cpuBatSkill, cpuField } from './skills.js'; import { signature } from './signature.js';
+import { SKILLS, REST, ASK, KNOCK, force, draw, wants, cpuPitchSkill, cpuBatSkill, cpuField } from './skills.js'; import { signature } from './signature.js';
 const amp = (T, id, pw = 1) => (T[id] ? 1 + (T[id] - 1) * pw : 1);
 // 打擊技把擊球圈與時機放寬多少
 const WIDE = { giant: 1.8, bat: 2.2, split: 1.3, meteor: 1.15, combo: 1.7, dark: 1.2, boss: 1.15, frog: 1.2 }, LONG = { giant: 1.4, bat: 1.6, split: 1.25, jet: 1.15, meteor: 1.1, combo: 1.95, dark: 1.2, boss: 1.15, frog: 1.2 };
@@ -71,7 +71,13 @@ export class Match {
   }
   useSkill(side, id) {
     if (this.skillNo(side, id)) return false; const S = this.info(side, id), { t } = S, pid = t === 'p' ? this.pitcher().id : t === 'b' ? this.batterPid() : null; this.cd[side].set(S.sig ? S.pid + t : id, this.pitchNo + S.cd); this.rest[side][t] = this.pitchNo + REST; this.sk[t] = id; this.skS[t] = S; this.skT[t] = this.time;
-    const who = t === 'f' ? this.play.skill(id, S) : pid; this.emit({ k: 'skill', id, t, side, pid: who, S }); return true;
+    const vs = t === 'f' ? this.clash(id, S, true) : null; if (vs?.win) this.play.burn = 0;
+    const who = t !== 'f' ? pid : vs && !vs.win ? this.play.skillLost(id, S, KNOCK.has(id)) : this.play.skill(id, S); this.emit({ k: 'skill', id, t, side, pid: who, S, vs }); return true;
+  }
+  // 打者與守備都放招：比力量。打者看招式、力量與打得準不準，守備看招式與守備；roll 時再加上臨場發揮
+  clash(id, S, roll) {
+    const c = this.contact, p = this.play; if (!c?.sk || this.live !== 'hit') return null; const b = this.batter(), f = p.skillBy(id, S), r = () => (roll ? gauss(this.rng) * 6 : 0);
+    const B = Math.round(force(c.sk, c.S?.pw, b.r.pow) + (c.perfect ? 7 : 0) + r()), F = Math.round(force(id, S?.pw, f.r.fld) + r()); return { b: B, f: F, win: F > B, bat: b.id, id: c.sk, S: c.S || SKILLS[c.sk] };
   }
   // 詢問玩家要不要發動。詢問期間比賽停住，時間到就當作不用
   ask(t, id, extra) { // who：會放招的人，介面先準備特寫
@@ -88,7 +94,7 @@ export class Match {
   }
   // 發動打擊技：重算這一擊，並把球往回退一點，讓演出接著完整的揮擊
   batSkill(id) { if (!this.useSkill(this.half, id)) return; this.res = this.resolve(this.swingIn); this.res.at = this.pitch.T; this.back = this.pt; this.pt = Math.max(0.05, Math.min(this.pt, this.pitch.T - 0.55)); this.again = this.pitch.T - 0.16; } // 定格時球棒正好碰到球
-  askField() { const p = this.play, L = this.sk.f ? [] : wants(this), key = L[0]; if (!key || (p.asked ||= new Set()).has(p.log.hr ? 'hr' : 'x')) return; const id = draw(this, 1 - this.half, 'f', q => L.includes(q), q => (q === 'undo' && L.length > 1 ? 0.15 : 1)); if (!id) return; p.asked.add(p.log.hr ? 'hr' : 'x'); this.ask('f', id); }
+  askField() { const p = this.play, L = this.sk.f ? [] : wants(this), key = L[0]; if (!key || (p.asked ||= new Set()).has(p.log.hr ? 'hr' : 'x')) return; const id = draw(this, 1 - this.half, 'f', q => L.includes(q), q => (q === 'undo' && L.length > 1 ? 0.15 : 1)); if (!id) return; p.asked.add(p.log.hr ? 'hr' : 'x'); this.ask('f', id, { vs: this.clash(id, this.info(1 - this.half, id)) }); }
   // 投球技能：在球路算好之後改寫
   pitchSkill(P, id) {
     const { rng } = this, s = rng() < 0.5 ? -1 : 1, pw = this.skS.p?.pw || 1; P.sk = id; P.pw = pw; P.S = this.skS.p;
