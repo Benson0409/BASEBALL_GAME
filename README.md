@@ -27,6 +27,7 @@
 - `src/audio.js`：音效、應援曲與登場音樂，全部由程式即時合成
 - `src/data/teams.json`：球隊與球員資料，由 `node scripts/build-data.mjs` 從 `data/raw/` 重建；`node scripts/fetch-data.mjs mlb`（或 `npb`、`cpbl`）重新收集真實數據
 - `site/`：下載頁
+- 給別人下載：[BASEBALL_GAME_DOWNLOAD](https://github.com/Benson0409/BASEBALL_GAME_DOWNLOAD)（公開，只放遊戲檔）。更新時先 `npm run release`，再把 `release/BASEBALL_GAME.html` 放進那邊的新 Release，下載連結不會變
 - [多人連線方案](docs/多人連線方案.md)：研究結果與實作階段
 
 ## 說明
