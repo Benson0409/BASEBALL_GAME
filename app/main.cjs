@@ -10,7 +10,7 @@ function open() {
   win.once('ready-to-show', () => { if (!smoke) win.maximize(); win.show(); }); win.on('closed', () => { win = null; });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); win.webContents.on('will-navigate', e => e.preventDefault());
   win.webContents.on('before-input-event', (e, k) => { if (k.type === 'keyDown' && (k.key === 'F11' || (k.key === 'Enter' && k.alt))) { win.setFullScreen(!win.isFullScreen()); e.preventDefault(); } });
-  if (smoke) check(win); win.loadFile(path.join(__dirname, 'game', 'index.html'));
+  if (smoke) { win.webContents.setAudioMuted(true); check(win); } win.loadFile(path.join(__dirname, 'game', 'index.html'));
 }
 // 自動檢查：開得起來、按得進比賽、沒有錯誤，才算通過
 async function check(w) {

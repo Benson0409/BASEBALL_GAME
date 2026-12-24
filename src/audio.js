@@ -59,10 +59,11 @@ function playBand() {
 }
 function stopSong() { if (!song) return; const s = song; song = null; s.gain.setTargetAtTime(0, now(), 0.08); setTimeout(() => s.disconnect(), 600); }
 let lvl = 0;
+const SILENT = typeof location !== 'undefined' && /[?&]mute\b/.test(location.search); // 測試用：網址加 ?mute 就完全不出聲
 export const audio = {
   ouen(key, id) { if (!ac || ac.state !== 'running') { if (!key) stopBand(); return; } if (!key) return stopBand(); if (band?.key !== key) { stopBand(); const g = ac.createGain(); g.gain.setValueAtTime(0, now()); g.gain.linearRampToValueAtTime(0.42, now() + 0.4); g.connect(master); band = { key, g, n: 0, t: now() + 0.25, s: compose(id) }; } playBand(); },
   stopSong,
-  unlock() { init(); if (ac.state === 'suspended') ac.resume(); }, play(n, a) { if (!ac || ac.state !== 'running' || !S[n]) return; try { S[n](a); } catch { /* 音效失敗不影響遊戲 */ } },
+  unlock() { if (SILENT) return; init(); if (ac.state === 'suspended') ac.resume(); }, play(n, a) { if (!ac || ac.state !== 'running' || !S[n]) return; try { S[n](a); } catch { /* 音效失敗不影響遊戲 */ } },
   setVolume(v) { vol = v; if (master) master.gain.value = v; }, get volume() { return vol; }, cheer(x) { lvl = Math.max(lvl, x); },
   update(dt, base) { if (!ac) return; lvl *= Math.exp(-0.55 * dt); crowdG.gain.setTargetAtTime(base + lvl * 0.42, now(), 0.12); crowdF.frequency.setTargetAtTime(480 + lvl * 700, now(), 0.15); }, mute(on) { if (ac) on ? ac.suspend() : ac.resume(); },
 };
