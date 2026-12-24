@@ -152,7 +152,7 @@ try {
   const file = join(dir, 'index.html');
   await writeFile(file, html);
   const run = spawnSync(browser, [
-    '--headless', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--no-sandbox',
+    '--headless', '--mute-audio', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--no-sandbox',
     `--user-data-dir=${join(dir, 'profile')}`, '--virtual-time-budget=8000', '--dump-dom', pathToFileURL(file).href,
   ], { encoding: 'utf8', timeout: 25000, windowsHide: true, maxBuffer: 2_000_000 });
   assert.ifError(run.error);

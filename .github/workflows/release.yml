@@ -6,7 +6,8 @@ on:
 permissions: { contents: read }
 jobs:
   app:
-    strategy: { fail-fast: false, matrix: { include: [{ os: windows-latest, cmd: win, file: BASEBALL_GAME-Windows.exe }, { os: macos-latest, cmd: mac, file: BASEBALL_GAME-macOS.dmg }] } }
+    # macos-15-intel：打包出來的檔案同時支援 Intel 與 Apple 晶片；這種機器沒有顯示卡，畫面要另外在實機確認
+    strategy: { fail-fast: false, matrix: { include: [{ os: windows-latest, cmd: win, file: BASEBALL_GAME-Windows.exe }, { os: macos-15-intel, cmd: mac, file: BASEBALL_GAME-macOS.dmg }] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults: { run: { shell: bash } }
@@ -23,17 +24,17 @@ jobs:
         working-directory: app
       - run: npm run ${{ matrix.cmd }}
         working-directory: app
+      - uses: actions/upload-artifact@v7
+        with: { name: '${{ matrix.cmd }}', path: 'app/out/${{ matrix.file }}', if-no-files-found: error }
       - name: 實際開啟打包好的 App 檢查
         working-directory: app
         run: |
           if [ "${{ matrix.cmd }}" = win ]; then out/win-unpacked/BaseballGame.exe --smoke --shot=smoke.png | cat; exit ${PIPESTATUS[0]}; fi
           M=$(mktemp -d); hdiutil attach -nobrowse -mountpoint "$M" out/${{ matrix.file }}; A=$(ls -d "$M"/*.app); codesign --verify --deep --strict --verbose=2 "$A"; codesign -dv "$A"; lipo -archs "$A"/Contents/MacOS/*
-          "$A"/Contents/MacOS/* --smoke --shot="$PWD/smoke.png"; hdiutil detach "$M"
+          "$A"/Contents/MacOS/* --smoke --allow-no-gpu --shot="$PWD/smoke.png"; hdiutil detach "$M"
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: 'smoke-${{ matrix.cmd }}', path: app/smoke.png, if-no-files-found: ignore }
-      - uses: actions/upload-artifact@v7
-        with: { name: '${{ matrix.cmd }}', path: 'app/out/${{ matrix.file }}', if-no-files-found: error }
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: app
