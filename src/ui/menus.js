@@ -132,7 +132,7 @@ function playerCard(entry) {
     el('div', 'mn-card-identity', number, el('div', '', el('h2', '', player.name),
       player.en && player.en !== player.name ? el('div', 'mn-card-en', player.en) : null,
       el('p', '', `${roles.join('／')} · ${handed}${player.throws ? `／${handNames[player.throws] ?? '—'}投` : ''}`))),
-    el('p', 'mn-statline', player.stat || '暫無成績'),
+    el('p', 'mn-statline', (player.stat || '暫無成績') + (player.ev ? `　最快擊球 ${player.ev[1]} km/h` : '')),
     el('div', 'mn-card-ratings', ...['ovr', 'con', 'pow', 'eye', 'spd', 'fld', 'arm']
       .map(skill => bar(abilityNames[skill], skill === 'ovr' ? player.ovr : player.r?.[skill]))),
   );
@@ -727,8 +727,8 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
     const group = (name, ...items) => el('section', 'mn-help-group', el('h2', '', name), ...items);
     const flow = el('ol', 'mn-help-flow', ...['開始集氣', '定力量', '定準度'].map(text => el('li', '', key('左鍵'), el('span', '', text))));
     screen('help', '玩法說明', el('div', 'mn-help-grid',
-      group('投球', el('ul', '', instruction(['1–5', '點選'], '選擇球種'), instruction(['滑鼠'], '移動投球目標'), instruction(['Z', 'X', 'C'], '牽制一壘、二壘、三壘'), instruction(['T'], '教練暫停，投手恢復體力'), instruction(['紅', '藍'], '打者的熱區與冷區')), flow),
-      group('打擊', el('ul', '', instruction(['滑鼠'], '移動擊球圈'), instruction(['左鍵'], '一般揮擊'),
+      group('投球', el('ul', '', instruction(['1–5', '點選'], '選擇球種'), instruction(['滑鼠'], '移動投球目標'), instruction(['Z', 'X', 'C'], '牽制一壘、二壘、三壘'), instruction(['T'], '教練暫停，投手恢復體力'), instruction(['壓力'], '壘上有人或體力低，集氣條會變快'), instruction(['紅', '藍'], '打者的熱區與冷區')), flow),
+      group('打擊', el('ul', '', instruction(['滑鼠'], '移動球棒'), instruction(['綠', '黃', '紅'], '甜蜜點、普通、打不好的位置'), instruction(['左鍵'], '一般揮擊'),
         instruction(['右鍵'], '強力揮擊'), instruction(['空白鍵'], '接觸打擊'), instruction(['B'], '短打'), instruction(['Q'], '開啟戰術板'))),
       group('跑壘', el('ul', '', instruction(['滾輪上', 'E'], '全部前進'), instruction(['滾輪下', 'R'], '全部回壘'))),
       group('守備', el('ul', '', instruction(['1', '2', '3', '4'], '依序傳一壘、二壘、三壘、本壘'),

@@ -3,3 +3,4 @@ scratch/
 .claude/
 *.log
 .DS_Store
+release/

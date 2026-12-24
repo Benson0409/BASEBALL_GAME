@@ -1,11 +1,12 @@
 {
   "name": "baseball-brawl",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5317 --strictPort",
     "build": "vite build",
+    "release": "vite build && node scripts/make-site.mjs",
     "test": "node scripts/test-all.mjs",
     "sim": "node scripts/sim.mjs"
   },

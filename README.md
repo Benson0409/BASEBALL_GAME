@@ -15,6 +15,7 @@
 | `npm install` | 安裝套件 |
 | `npm run dev` | 開發伺服器，http://localhost:5317 |
 | `npm run build` | 打包成單一檔案 `dist/index.html` |
+| `npm run release` | 打包並產生可分享的下載網站 `release/` |
 | `npm test` | 執行 8 組回歸測試 |
 | `npm run sim -- 40 1 9` | 電腦自動對戰 40 場並統計（場數、亂數種子、局數） |
 
@@ -24,7 +25,9 @@
 - `src/render/`：球場、角色、特效、場間演出
 - `src/ui/`：比賽介面與選單
 - `src/audio.js`：音效、應援曲與登場音樂，全部由程式即時合成
-- `src/data/teams.json`：球隊與球員資料；`scripts/build-data.mjs` 重建時需要另外下載的美職原始檔，未收錄在這裡
+- `src/data/teams.json`：球隊與球員資料，由 `node scripts/build-data.mjs` 從 `data/raw/` 重建；`node scripts/fetch-data.mjs mlb`（或 `npb`、`cpbl`）重新收集真實數據
+- `site/`：下載頁
+- [多人連線方案](docs/多人連線方案.md)：研究結果與實作階段
 
 ## 說明
 
