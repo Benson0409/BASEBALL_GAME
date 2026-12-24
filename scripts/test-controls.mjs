@@ -49,3 +49,18 @@ assert(before.events.includes('swing:bunt'));
 const during = makePitchWithAutoBat(true);
 assert(during.events.includes('swing:bunt'));
 console.log('manual-to-auto-during-flight', { before, during });
+
+// 瞄準輔助只給手機：電腦不受影響；開啟後球越近才越靠過去，手指的位置（raw）不變
+{
+  view.plate = () => ({ x: 0, y: 0.5 });
+  const at = (aid, part) => {
+    game.start({ away, home, pregame: '', innings: 3, difficulty: 'pro', userSide: 'away' }); game.introT = 0; game.set.autoBat = ''; game.aid = aid;
+    const m = game.m; m.autoBat = false; m.hold = true; m.rng = () => 0.5; assert(m.throwPitch({ x: 0.2, y: 1 })); for (let i = 0; i < 100 && m.phase === 'windup'; i++) game.tick();
+    m.pt = m.pitch.T * part; game.syncAim(); return { aim: { ...game.aim }, raw: { ...game.raw }, loc: m.pitch.loc };
+  };
+  const off = at(0, 0.9), near = at(0.6, 0.9), far = at(0.6, 0.1), d = r => Math.hypot(r.aim.x - r.loc.x, r.aim.y - r.loc.y);
+  assert.deepEqual(off.aim, { x: 0, y: 0.5 }); assert.deepEqual(near.raw, off.raw); assert(d(near) < d(far) && d(far) < d(off) && d(near) > d(off) * 0.4);
+  const { settingsHTML, DEFAULTS } = await import('../src/ui/settings.js');
+  assert(settingsHTML(DEFAULTS, 0, { touch: true }).includes('放開就揮') && !settingsHTML(DEFAULTS, 0).includes('放開就揮'), '手機專用設定只在觸控裝置出現');
+  console.log('phone-aim-assist OK');
+}

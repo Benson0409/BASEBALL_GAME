@@ -35,3 +35,4 @@
 /* 專屬技能 */
 .lv { display:inline-flex; align-items:center; gap:7px; font-style:normal; font-weight:900; } .lv u { text-decoration:none; background:#ffd84a; color:#1c1508; border-radius:9px; padding:1px 8px; font-size:.84em; text-shadow:none; } .lv-s { width:5.2em !important; height:1.05em !important; display:block; opacity:1 !important; }
 .cut .tx .lv { margin-right:.7em; vertical-align:-.12em; }
+@media (max-height:560px) and (max-width:780px) { .sk { top:100px; left:18px; } }

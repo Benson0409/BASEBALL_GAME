@@ -45,6 +45,7 @@
 - `src/data/teams.json`：球隊與球員資料，由 `node scripts/build-data.mjs` 從 `data/raw/` 重建；`node scripts/fetch-data.mjs mlb`（或 `npb`、`cpbl`）重新收集真實數據
 - `src/data/looks.json`：球員的身高、體重、膚色、鬍子與髮型，角色依此長得不一樣。中職目前只有身高體重是真實資料
 - `src/assets/`、`art/blender/`：技能的 3D 模型與特效圖，以及在 Blender 產生它們的程式
+- `src/touch.js`：手機觸控；`src/ui/picker.js`：下拉選單
 - `site/`：下載頁；`site/play/` 是手機安裝用的設定與離線快取
 - `app/`：Windows 與 macOS 版的外殼（Electron）
 - [多人連線方案](docs/多人連線方案.md)：研究結果與實作階段

@@ -149,8 +149,8 @@ export class View {
   // 鏡頭瞬間跳到別處（不是平移）時自動淡接
   jumped(pos, look, fov) { const a = this.cam.position, d = a.distanceTo(pos); if (d > 2.5 || Math.abs(this.cam.fov - fov) > 9) return true; const u = (this._ju ||= V()).subVectors(this.look, a).normalize(), w = (this._jw ||= V()).subVectors(look, pos).normalize(); return u.dot(w) < 0.965; }
   // 常用機位
-  camBat(side, dt, cut, big) { this.foc.set(50, 135, 0.28, 0); const wide = clamp(1.6 / this.cam.aspect, 1, 1.4); this.setCam(big ? V(0, 2.1, 7.6) : V(0.0, 1.62, 5.3), V(0, big ? 1.9 : 1.02, -6), (big ? 32 : 27) * wide, cut ? 0 : 6, dt); }
-  camPitch(dt, cut, lefty, big) { this.foc.set(31, 45, 0.8, 0); const s = lefty ? -1 : 1, wide = clamp(1.6 / this.cam.aspect, 1, 1.4); this.setCam(V(1.42 * s, 2.7, -26.5), V(-0.03 * s, big ? 1.95 : 0.93, 0), (big ? 11.5 : 6.7) * wide, cut ? 0 : 6, dt); }
+  camBat(side, dt, cut, big) { this.foc.set(50, 135, 0.28, 0); const wide = clamp(1.6 / this.cam.aspect, 1, 1.4); this.setCam(big ? V(0, 2.1, 7.6) : V(0.0, 1.62, 5.3), V(0, big ? 1.9 : 1.02, -6), (big ? 32 : this.phone ? 24 : 27) * wide, cut ? 0 : 6, dt); }
+  camPitch(dt, cut, lefty, big) { this.foc.set(31, 45, 0.8, 0); const s = lefty ? -1 : 1, wide = clamp(1.6 / this.cam.aspect, 1, 1.4); this.setCam(V(1.42 * s, 2.7, -26.5), V(-0.03 * s, big ? 1.95 : 0.93, 0), (big ? 11.5 : this.phone ? 5.8 : 6.7) * wide, cut ? 0 : 6, dt); }
   camPlay(F, dt, cut, focus) { this.foc.z = 0;
     const b = F.b, d = Math.hypot(b.x, b.z), hi = clamp(b.y, 0, 34), tgt = V(b.x * 0.72, Math.min(hi * 0.55, 13), Math.min(-9, b.z * 0.82)); if (focus) tgt.lerp(V(focus.x, 1, focus.z), 0.3); const Z = F.sk?.zm;
     if (Z) { const T = V(Z.x, Z.up ? Z.y : clamp(Z.y * 0.55, 1.2, 7), Z.z), l = Math.hypot(Z.x, Z.z + 6) || 1, R = Z.r || 21, q = V(Z.x - (Z.x / l) * R, Z.up ? Math.max(3, Z.y * 0.75) : 4.4 + Z.y * 0.25, Z.z - ((Z.z + 6) / l) * R); this.setCam(q, T, 38, cut ? 0 : 5.5, dt); return; } // 守備大招：鏡頭推近

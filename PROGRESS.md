@@ -13,3 +13,4 @@
 - [x] 1.3（2026-12-24）：跑者小視窗與單獨指揮、飛撲選擇、界外球鏡頭、轉場淡接、手機觸控與安裝版、Windows 與 macOS 版、原始碼公開
 - [x] 1.4（2026-12-24）：特殊能力大亂鬥（30 招、能量與能力卡、大招演出）、1,384 名球員的專屬技能（src/engine/signature.js）、scripts/test-skills.mjs
 - [x] 1.5（2026-12-24）：詢問式技能與冷卻、Blender 特效與大特寫、球員長相（src/data/looks.json）、應援曲與主題曲、裁判與重播判決、設定選單、天氣與八座球場、賽前典禮、球衣一深一淺、scripts/test-weather.mjs
+- [x] 1.5.1（2026-12-24）：下拉選單元件（src/ui/picker.js）、手機操作與介面重做（src/touch.js）
