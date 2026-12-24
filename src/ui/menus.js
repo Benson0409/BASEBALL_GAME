@@ -3,6 +3,7 @@ import { SKILLS } from '../engine/skills.js';
 import { ICON } from './skill-icons.js';
 import { signature } from '../engine/signature.js';
 import { settingsHTML } from './settings.js';
+import { picker, closePicker } from './picker.js';
 import { WX_CHOICES } from '../engine/weather.js';
 import { allStarLineup, autoAllStar, autoLineup, validateLineup } from './lineup.js';
 
@@ -59,21 +60,10 @@ function action(label, fn, { className = '', disabled = false, accessible, press
   return button;
 }
 
-function select(options, value, onChange, accessible) {
-  const input = el('select', 'mn-select');
-  for (const [id, name] of options) {
-    const option = el('option', '', name);
-    option.value = id;
-    input.append(option);
-  }
-  const selected = options.findIndex(([id]) => id === value);
-  if (selected >= 0) input.selectedIndex = selected;
-  if (accessible) input.setAttribute('aria-label', accessible);
-  input.addEventListener('change', () => onChange(options[input.selectedIndex]?.[0]));
-  return input;
-}
+const select = picker;
 
 function field(label, input) {
+  input.setLabel?.(label);
   return el('label', 'mn-field', el('span', 'mn-label', label), input);
 }
 
@@ -194,7 +184,7 @@ function playerBrowser(entries, teams, onPick, { getPickState, label = '球員�
 
   function refreshTeams() {
     teamField.replaceChildren(field('球隊', select([['', '全部球隊'], ...teams
-      .filter(team => !league || team.league === league).map(team => [team.id, team.short || team.name])], teamId, value => {
+      .filter(team => !league || team.league === league).map(team => [team.id, team.short || team.name, { dot: readColor(team.colors?.p, defaultColors.p) }])], teamId, value => {
       teamId = value;
       page = 0;
       refresh();
@@ -309,12 +299,14 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
   }
 
   function hide() {
+    closePicker();
     view.hidden = true;
     view.replaceChildren();
     goBack = undefined;
   }
 
   function mount(node, back) {
+    closePicker();
     goBack = back;
     view.hidden = false;
     view.replaceChildren(node);
@@ -376,7 +368,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
         showLineups();
       } catch (error) { feedback.textContent = error.message; }
     }, { className: 'mn-primary' });
-    const leagueOptions = [...leagues, [customLeague, '我的全明星隊']];
+    const leagueOptions = [...leagues.map(([id, name]) => [id, name, { note: `${available.filter(team => team.league === id).length} 隊` }]), [customLeague, '我的全明星隊', { note: saved.length ? `${saved.length} 隊` : '還沒建立' }]];
 
     function refreshTeam(side, focusKey) {
       const { selection, candidates, index, team } = resolveTeam(side);
@@ -423,17 +415,17 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
     watch.checked = settings.watch;
     watch.addEventListener('change', () => {
       settings.watch = watch.checked;
-      userSide.querySelector('select').disabled = watch.checked;
+      userSide.querySelector('.mn-select').disabled = watch.checked;
     });
     const userSide = setting('操作球隊', 'userSide', Object.entries(sideLabels));
-    userSide.querySelector('select').disabled = watch.checked;
-    const weatherField = setting('天氣', 'weather', WX_CHOICES), indoor = () => { const d = !!themes.find(t => t.id === settings.theme)?.indoor, q = weatherField.querySelector('select'); q.disabled = d; q.title = d ? '室內球場不受天氣影響' : ''; };
+    userSide.querySelector('.mn-select').disabled = watch.checked;
+    const weatherField = setting('天氣', 'weather', WX_CHOICES.map(([id, name]) => [id, name, { note: { auto: '每場不同', rain: '滾地球變慢', snow: '滾地球更慢', gale: '飛球會被吹偏' }[id] }])), indoor = () => { const d = !!themes.find(t => t.id === settings.theme)?.indoor, q = weatherField.querySelector('.mn-select'); q.disabled = d; q.title = d ? '室內球場不受天氣影響' : ''; };
     const options = el('section', 'mn-settings', el('h2', 'mn-section-heading', '比賽設定'),
       el('div', 'mn-settings-grid', userSide,
         setting('局數', 'innings', [3, 6, 9].map(value => [value, `${value} 局`])),
-        setting('難度', 'difficulty', [['rookie', '新秀'], ['pro', '職業'], ['legend', '傳奇']]),
-        setting('球場', 'theme', themes.length ? themes.map(({ id, name }) => [id, name]) : [[undefined, '預設球場']]),
-        weatherField, setting('守備操作', 'fielding', [['auto', '自動'], ['manual', '手動']]),
+        setting('難度', 'difficulty', [['rookie', '新秀', { note: '判定寬鬆' }], ['pro', '職業', { note: '適中' }], ['legend', '傳奇', { note: '電腦更強' }]]),
+        setting('球場', 'theme', themes.length ? themes.map(({ id, name, indoor }) => [id, name, { note: indoor ? '室內' : '' }]) : [[undefined, '預設球場']]),
+        weatherField, setting('守備操作', 'fielding', [['auto', '自動', { note: '球員自己跑' }], ['manual', '手動', { note: '自己移動' }]]),
         el('label', 'mn-watch', watch, '電腦對戰觀戰')));
     indoor();
 
@@ -474,14 +466,14 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
         return tab;
       }));
       const pitcherIds = [lineup.sp, ...lineup.bullpen].filter(pid => lineup.players[pid]);
-      const startingPitcher = select(pitcherIds.map(pid => [pid, `${lineup.players[pid].name} · ${playerRole(lineup.players[pid])}`]), lineup.sp, pid => {
+      const startingPitcher = select(pitcherIds.map(pid => [pid, lineup.players[pid].name, { note: `${playerRole(lineup.players[pid])} ${lineup.players[pid].ovr}` }]), lineup.sp, pid => {
         lineup.bullpen = pitcherIds.filter(id => id !== pid);
         lineup.sp = pid;
         check();
       });
       let benchPid;
       const reserves = selected == null ? [] : lineup.bench.filter(pid => fieldable(lineup.players[pid], lineup.order[selected].pos));
-      const benchSelect = select([[undefined, '選擇替補野手'], ...reserves.map(pid => [pid, lineup.players[pid].name])], undefined, pid => {
+      const benchSelect = select([[undefined, '選擇替補野手'], ...reserves.map(pid => [pid, lineup.players[pid].name, { note: `能力 ${lineup.players[pid].ovr}` }])], undefined, pid => {
         benchPid = pid;
         replace.disabled = pid == null;
       });
@@ -779,7 +771,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
       group('氣勢必殺', el('ul', '', instruction(['G'], '氣勢集滿時發動'), instruction(['投手'], '火焰魔球：更快、更難打'), instruction(['打者'], '必殺打擊：更準、更遠')),
         el('p', 'mn-help-note', '三振、安打、美技與得分都會累積氣勢。可在暫停選單關閉。')),
       group('特殊能力大亂鬥', el('ul', '', instruction(['空白鍵'], '跳出詢問時發動技能，也可以直接點'), instruction(['S'], '這次先不用，或等時間到'), instruction(['冷卻'], '用過的招要隔幾球才能再用'), instruction(['專屬'], '球員自己的技能，能力越高越強、冷卻越短')), button('看全部 30 招', () => showSkills(), { className: 'mn-quiet' })),
-      Object.assign(group('手機', el('ul', '', instruction(['拖曳'], '在畫面任何地方滑動來瞄準'), instruction(['右下按鈕'], '揮棒、投球、飛撲'), instruction(['左側搖桿'], '手動守備時移動野手'))), { className: 'mn-help-group mn-help-phone' }),
+      Object.assign(group('手機', el('ul', '', instruction(['滑動'], '在畫面任何地方滑動來瞄準'), instruction(['點一下'], '點好球帶附近，準星直接移過去；集氣時點哪裡都算按下'), instruction(['右下按鈕'], '揮棒、投球、飛撲'), instruction(['放開就揮'], '在設定的「手機揮棒」開啟，單手就能打'), instruction(['左側滑動'], '手動守備時移動野手'))), { className: 'mn-help-group mn-help-phone' }),
       group('裁判與重播判決', el('ul', '', instruction(['空白鍵'], '壘上判決很接近時提出挑戰，看慢動作重播'), instruction(['S'], '接受判決'), instruction(['2 次'], '每隊每場的挑戰次數，改判成功不扣'))),
       group('天氣', el('ul', '', instruction(['風'], '右上角箭頭是風向，順風球飛得遠，逆風會被吹回來'), instruction(['雨', '雪'], '滾地球變慢、彈跳變低'), instruction(['室內'], '城市巨蛋與星光巨蛋不受天氣影響'))),
       group('賽前典禮', el('ul', '', instruction(['空白鍵'], '跳過這一段'), instruction(['V'], '直接開打'), instruction(['設定'], '在「演出」可改成只看對戰，或整個略過'))),

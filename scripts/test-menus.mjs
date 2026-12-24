@@ -77,9 +77,8 @@ async function reproduce(menusURL, fixtureURL, selected) {
       original.click('回主選單');
       original.click('快速比賽');
       for (const side of ['客隊', '主隊']) {
-        const select = original.doc.querySelector(`select[aria-label="${side}聯盟"]`);
-        select.value = 'ALLSTAR';
-        select.dispatchEvent(new original.frame.contentWindow.Event('change', { bubbles: true }));
+        original.doc.querySelector(`.mn-select[aria-label^="${side}聯盟"]`).click();
+        [...original.doc.querySelectorAll('.mn-pick-item')].find(item => item.textContent.startsWith('我的全明星隊')).click();
       }
       original.click('確認先發名單');
       original.click('開打');
@@ -144,7 +143,7 @@ async function reproduce(menusURL, fixtureURL, selected) {
 }
 
 const skillsURL = moduleURL(await read('../src/engine/skills.js'));
-const menusURL = moduleURL(menus.replace("import './menus.css';", '').replace('./lineup.js', moduleURL(lineup)).replace('./settings.js', moduleURL(await read('../src/ui/settings.js'))).replace('../engine/weather.js', moduleURL(await read('../src/engine/weather.js'))).replace('../engine/skills.js', skillsURL).replace('./skill-icons.js', moduleURL(await read('../src/ui/skill-icons.js'))).replace('../engine/signature.js', moduleURL((await read('../src/engine/signature.js')).replace('./skills.js', skillsURL))));
+const menusURL = moduleURL(menus.replace("import './menus.css';", '').replace('./picker.js', moduleURL(await read('../src/ui/picker.js'))).replace('./lineup.js', moduleURL(lineup)).replace('./settings.js', moduleURL(await read('../src/ui/settings.js'))).replace('../engine/weather.js', moduleURL(await read('../src/engine/weather.js'))).replace('../engine/skills.js', skillsURL).replace('./skill-icons.js', moduleURL(await read('../src/ui/skill-icons.js'))).replace('../engine/signature.js', moduleURL((await read('../src/engine/signature.js')).replace('./skills.js', skillsURL))));
 const html = `<!doctype html><meta charset="utf-8"><output></output><script type="module">
 await (${reproduce})(${JSON.stringify(menusURL)}, ${JSON.stringify(moduleURL(fixture))}, ${JSON.stringify(process.argv.slice(2))});
 </script>`;
