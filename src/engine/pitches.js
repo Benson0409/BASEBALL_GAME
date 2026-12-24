@@ -28,10 +28,13 @@ export function makePitch({ type, velo, loc, lefty, q, slow, rng }) {
 }
 // s = 0..1（>1 為通過本壘後）
 export function pitchPos(p, s, out = {}) {
+  out.hide = false; if (p.warp && s < p.warp.b) { const w = p.warp, k = Math.min(s, w.a) / w.a, e = pitchPos({ ...p, warp: null }, w.a); out.x = p.rel.x + (w.x * 0.8 - p.rel.x) * k; out.y = p.rel.y + (e.y + 0.25 - p.rel.y) * k; out.z = REL_Z * (1 - Math.min(s, w.a)); out.hide = s >= w.a; return out; } // 迷路魔球：進傳送門後先消失
+  if (p.ease && s < 1) s = Math.min(1, 1 - (1 - s) ** p.ease); // 差一點就到球：越靠近本壘越慢
   out.x = p.rel.x + (p.loc.x - p.bx - p.rel.x) * s + p.bx * s * s;
   out.y = p.rel.y + (p.loc.y - p.by - p.rel.y) * s + p.by * s * s;
   out.z = REL_Z * (1 - s);
   if (p.wob) { const w = p.wob.a * Math.sin(s * Math.PI) ; out.x += w * Math.sin(s * 9 + p.wob.p); out.y += w * 0.6 * Math.cos(s * 7 + p.wob.p); }
+  if (p.cork && s < 1) { const w = p.cork.a * Math.sin(s * Math.PI), a = s * 19 + p.cork.p; out.x += w * Math.cos(a); out.y += w * Math.sin(a); }
   if (out.y < 0.04) out.y = 0.04;
   return out;
 }

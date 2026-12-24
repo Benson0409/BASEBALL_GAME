@@ -20,6 +20,17 @@ const S = {
   hr() { const t = now(); [392, 392, 392, 523, 659, 784, 659, 784, 1047].forEach((f, i) => { const a = t + [0, 0.12, 0.24, 0.36, 0.52, 0.68, 0.84, 0.96, 1.1][i]; tone(a, f, i === 8 ? 0.9 : 0.16, 'square', 0.09); tone(a, f / 2, i === 8 ? 0.9 : 0.16, 'sawtooth', 0.06); }); },
   gem() { const t = now(); [659, 784, 988, 1319].forEach((f, i) => tone(t + i * 0.06, f, 0.3, 'triangle', 0.13)); }, firework() { const t = now(); noise(t, 0.5, 'lowpass', 700, 0.6, 0.7, 120); tone(t, 90, 0.3, 'sine', 0.5, 40); }, replay() { const t = now(); noise(t, 0.4, 'bandpass', 300, 1.5, 0.35, 3500); tone(t, 200, 0.35, 'sawtooth', 0.07, 900); },
   organ() { const t = now(); [[392, 0], [440, 0.17], [494, 0.34], [523, 0.51], [392, 0.8], [523, 0.97]].forEach(([f, d]) => { for (const m of [1, 2, 3]) tone(t + d, f * m, 0.18, 'sine', 0.09 / m, 0, 0.015); }); },
+  // 特殊能力
+  cast() { const t = now(); tone(t, 140, 0.5, 'sawtooth', 0.12, 900); noise(t, 0.5, 'bandpass', 300, 1.2, 0.4, 4200); for (const [i, f] of [523, 659, 784, 1047].entries()) tone(t + 0.12 + i * 0.05, f, 0.5, 'triangle', 0.12); tone(t + 0.14, 70, 0.5, 'sine', 0.8, 32); noise(t + 0.14, 0.45, 'lowpass', 900, 0.7, 0.8, 90); },
+  sonic() { const t = now(); noise(t, 0.55, 'lowpass', 2600, 0.8, 1.1, 70); tone(t, 120, 0.4, 'sine', 0.9, 28); noise(t + 0.05, 0.3, 'highpass', 2500, 0.7, 0.4); },
+  splat() { const t = now(); noise(t, 0.16, 'lowpass', 900, 1.4, 1.1, 200); tone(t, 180, 0.12, 'sine', 0.7, 60); noise(t + 0.1, 0.3, 'bandpass', 700, 2, 0.4, 260); },
+  tick() { const t = now(); for (let i = 0; i < 4; i++) { tone(t + i * 0.22, i % 2 ? 900 : 1250, 0.05, 'square', 0.13); noise(t + i * 0.22, 0.02, 'highpass', 3000, 0.7, 0.3); } },
+  spell() { const t = now(); [784, 988, 1175, 1568, 1976, 2349].forEach((f, i) => tone(t + i * 0.06, f, 0.6, 'sine', 0.09)); noise(t, 0.8, 'bandpass', 4200, 3, 0.16, 8000); },
+  quake() { const t = now(); tone(t, 62, 0.7, 'sine', 1, 26); noise(t, 0.6, 'lowpass', 260, 0.8, 1.1, 50); },
+  boom() { const t = now(); noise(t, 0.7, 'lowpass', 1500, 0.7, 1.2, 60); tone(t, 110, 0.5, 'sine', 1, 28); },
+  warp() { const t = now(); tone(t, 220, 0.25, 'sine', 0.3, 2600); tone(t + 0.04, 330, 0.25, 'triangle', 0.18, 3200); noise(t + 0.18, 0.2, 'highpass', 3000, 0.8, 0.3); },
+  gum() { const t = now(); for (let i = 0; i < 3; i++) tone(t + i * 0.11, 170 + i * 40, 0.12, 'sine', 0.5, 70 + i * 30); },
+  rewind() { const t = now(); for (let i = 0; i < 12; i++) tone(t + i * 0.09, 1500 - i * 95, 0.07, 'sawtooth', 0.06, 500 + (i % 3) * 260); noise(t, 1.1, 'bandpass', 2600, 2.5, 0.25, 500); },
 };
 // 換局應援曲：鼓、拍手、貝斯與主旋律，13 拍組一段
 let song = null;

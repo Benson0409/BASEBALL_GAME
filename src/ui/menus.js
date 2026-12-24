@@ -1,4 +1,7 @@
 import './menus.css';
+import { SKILLS } from '../engine/skills.js';
+import { ICON } from './skill-icons.js';
+import { signature } from '../engine/signature.js';
 import { allStarLineup, autoAllStar, autoLineup, validateLineup } from './lineup.js';
 
 const storageKey = 'bb.allstar.v1';
@@ -117,6 +120,13 @@ function portraitImg(player, team, className) {
   const img = el('img', className); img.src = url; img.alt = ''; return img;
 }
 
+function skillIcon(id, { c, c2 }) {
+  const icon = el('span', 'mn-skill-icon');
+  icon.innerHTML = ICON[id];
+  icon.style.background = `linear-gradient(150deg,${c},${c2})`;
+  return icon;
+}
+
 function playerCard(entry) {
   if (!entry) return el('section', 'mn-player-card mn-empty', '選擇球員以查看資料。');
   const { player, team } = entry;
@@ -136,6 +146,10 @@ function playerCard(entry) {
     el('div', 'mn-card-ratings', ...['ovr', 'con', 'pow', 'eye', 'spd', 'fld', 'arm']
       .map(skill => bar(abilityNames[skill], skill === 'ovr' ? player.ovr : player.r?.[skill]))),
   );
+  card.append(el('div', 'mn-card-sigs', ...Object.entries(signature(player)).map(([t, s]) => {
+    const icon = skillIcon(s.id, s);
+    return el('div', 'mn-card-sig', icon, el('div', '', el('strong', '', s.zh, el('small', '', { p: '投球技', b: '打擊技', f: '守備技' }[t])), el('span', '', s.d), el('span', 'mn-sig-power', '★'.repeat(s.lv) + '☆'.repeat(5 - s.lv), ` 威力 ${Math.round(s.pw * 100)}%　能量 ${s.cost}`)));
+  })));
   if (player.p) {
     const { p } = player;
     card.append(el('div', 'mn-card-pitching', el('h3', '', '投球'),
@@ -268,7 +282,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
   const selections = Object.fromEntries(['away', 'home'].map((side, index) => [side, {
     league: defaults[index]?.league ?? 'CPBL', ids: { [defaults[index]?.league]: defaults[index]?.id },
   }]));
-  const settings = { userSide: 'home', innings: 3, difficulty: 'pro', theme: themes[0]?.id, fielding: 'auto', watch: false };
+  const settings = { skills: false, userSide: 'home', innings: 3, difficulty: 'pro', theme: themes[0]?.id, fielding: 'auto', watch: false };
   const sideLabels = { away: '客隊', home: '主隊' };
   let gameLineups;
   let lineupSide = 'away';
@@ -320,7 +334,8 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
     baseball.setAttribute('aria-hidden', 'true');
     const title = el('h1', 'mn-logo', baseball, el('span', 'mn-logo-top', '棒球'), el('span', 'mn-logo-bottom', '大亂鬥'));
     const nav = el('nav', 'mn-title-nav',
-      button('快速比賽', showQuick, { className: 'mn-primary' }),
+      button('快速比賽', () => { settings.skills = false; showQuick(); }, { className: 'mn-primary' }),
+      button('特殊能力大亂鬥', () => { settings.skills = true; showQuick(); }, { className: 'mn-skill' }),
       button('全明星隊', showSaved), button('球員名鑑', showCatalog), button('玩法說明', showHelp));
     nav.setAttribute('aria-label', '主選單');
     mount(el('section', 'mn-title', el('div', 'mn-title-content', title, nav)));
@@ -408,7 +423,8 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
         setting('守備操作', 'fielding', [['auto', '自動'], ['manual', '手動']]),
         el('label', 'mn-watch', watch, '電腦對戰觀戰')));
 
-    screen('quick', '快速比賽', el('div', '', sides, options), el('div', 'mn-footer-row', feedback, next));
+    const intro = settings.skills ? el('div', 'mn-skill-tip', el('p', '', '每球都會累積能量，投手、打者、守備都能放招。每位球員還有自己的專屬技能，能力越高越強。'), button('看全部 30 招', () => showSkills(showQuick, '回比賽設定'), { className: 'mn-quiet' })) : '';
+    screen('quick', settings.skills ? '特殊能力大亂鬥' : '快速比賽', el('div', '', intro, sides, options), el('div', 'mn-footer-row', feedback, next));
   }
 
   function showLineups() {
@@ -721,6 +737,11 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
     screen('catalog', '球員名鑑', el('div', 'mn-catalog-grid', detail, browser.node));
   }
 
+  function showSkills(back = showHelp, label = '回玩法說明') {
+    const list = type => el('ul', '', ...Object.entries(SKILLS).filter(([, s]) => s.t === type).map(([id, s]) => el('li', '', skillIcon(id, s), el('span', 'mn-skill-text', el('strong', '', s.zh), el('span', '', s.d)), el('b', '', String(s.cost)))));
+    screen('skills', '30 招特殊能力', el('div', '', el('p', 'mn-skill-how', '按 G、H、J 或直接點能力卡發動。右邊的數字是需要的能量，最多存到 100。每位打者上場時重新抽招，第一張是那位球員的專屬技能；守備時，換成去追球那個人的專屬技能。'), el('div', 'mn-skill-grid', ...[['投手', 'p', '投球前發動，只管這一球'], ['打者', 'b', '揮棒前發動，持續到揮棒'], ['守備', 'f', '球打出去後發動']].map(([n, t, d]) => el('section', '', el('h2', '', n), el('p', '', d), list(t))))), null, back, label);
+  }
+
   function showHelp() {
     const key = value => el('kbd', '', value);
     const instruction = (keys, text) => el('li', '', el('span', 'mn-help-keys', ...keys.map(key)), el('span', '', text));
@@ -735,6 +756,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
         instruction(['空白鍵', 'S'], '出現提示時：飛撲賭一把，或穩穩接'), instruction(['W', 'A', 'S', 'D'], '手動模式移動，空白鍵飛撲'))),
       group('氣勢必殺', el('ul', '', instruction(['G'], '氣勢集滿時發動'), instruction(['投手'], '火焰魔球：更快、更難打'), instruction(['打者'], '必殺打擊：更準、更遠')),
         el('p', 'mn-help-note', '三振、安打、美技與得分都會累積氣勢。可在暫停選單關閉。')),
+      group('特殊能力大亂鬥', el('ul', '', instruction(['G', 'H', 'J'], '發動畫面上的三張能力卡，也可以直接點'), instruction(['能量'], '投球、好壞球、安打、三振都會累積'), instruction(['專屬'], '第一張是球員自己的技能，能力越高越強、越省能量')), button('看全部 30 招', () => showSkills(), { className: 'mn-quiet' })),
       Object.assign(group('手機', el('ul', '', instruction(['拖曳'], '在畫面任何地方滑動來瞄準'), instruction(['右下按鈕'], '揮棒、投球、飛撲'), instruction(['左側搖桿'], '手動守備時移動野手'))), { className: 'mn-help-group mn-help-phone' }),
       group('重播與暫停', el('ul', '', instruction(['V'], '跳過重播、慶祝或場間演出'), instruction(['F'], '加快比賽'), instruction(['Esc'], '暫停')))));
   }

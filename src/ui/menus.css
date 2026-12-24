@@ -460,3 +460,13 @@
   .touch .mn-title .mn-logo { font-size: min(21vh, 9.6vw); margin: 0; white-space: nowrap; } .touch .mn-title-nav { gap: 9px; margin: 0; } .touch .mn-title-nav .mn-button { min-height: 52px; }
 }
 .touch .mn-help-phone { order: -1; }
+
+/* 特殊能力大亂鬥 */
+.mn-title-nav .mn-skill { background: linear-gradient(100deg, #5a2fd0, #c8438f 60%, #ff7a3a); color: #fff; } .mn-title-nav .mn-button:nth-child(5) { animation-delay: .46s; }
+.mn-skill-tip { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 10px; padding: 9px 12px 9px 20px; border-radius: 22px; background: linear-gradient(100deg, #3a1f8a, #8a2f6b); color: #fff; } .mn-skill-tip p { margin: 0; font-weight: 700; } .mn-skill-tip .mn-button { flex: none; }
+.mn-skill-how { margin: 0 0 10px; } .mn-skill-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; } .mn-skill-grid section { background: var(--mn-raised); border-radius: 22px; padding: 12px 15px; } .mn-skill-grid h2 { margin: 0; font-size: 21px; } .mn-skill-grid section > p { margin: 0 0 8px; color: var(--mn-muted, #bfcec2); font-size: 14.5px; }
+.mn-skill-grid ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; } .mn-skill-grid li { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 11px; } .mn-skill-grid li b { font-size: 18px; font-weight: 900; color: var(--mn-orange); } .mn-skill-icon { width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--mn-black); box-sizing: border-box; display: block; } .mn-skill-icon svg { width: 100%; height: 100%; display: block; } .mn-skill-text { display: grid; } .mn-skill-text strong { font-size: 17px; font-weight: 900; } .mn-skill-text span { font-size: 14.5px; line-height: 1.35; }
+@media (max-width: 900px) { .touch .mn-skill-grid { grid-template-columns: 1fr 1fr; } }
+@media (min-height: 561px) and (max-height: 820px) { .mn-quick:has(.mn-skill-tip) .mn-team-identity { min-height: 0; height: 175px; } }
+.mn-skill-grid ul { gap: 5px; } .mn-skill-grid .mn-skill-icon { width: 38px; height: 38px; } .mn-skill-grid li { grid-template-columns: 38px 1fr auto; }
+.mn-card-sigs { display: grid; gap: 7px; margin-top: 9px; } .mn-card-sig { display: grid; grid-template-columns: 44px 1fr; gap: 10px; align-items: center; background: #101e1f; color: #f8edcf; border-radius: 16px; padding: 6px 12px 7px 8px; } .mn-card-sig > div { display: grid; } .mn-card-sig strong { font-size: 17px; font-weight: 900; } .mn-card-sig small { margin-left: 8px; font-size: 13.5px; font-weight: 700; color: #ffad63; } .mn-card-sig span { font-size: 14px; line-height: 1.35; } .mn-card-sig .mn-sig-power { color: #ffd84a; font-weight: 800; }

@@ -22,7 +22,8 @@ export function cpuPitch(m) {
 
 // 於出手時決定；tPress 為相對出手的秒數
 export function cpuSwing(m, pt) {
-  const { rng } = m, bt = m.batter(), r = bt.r, off = m.bat(), W = m.opts.timeW, sk = m.isCpu(m.half) ? m.opts.cpuSkill : 0.5, P = PITCH[pt.type];
+  if (pt.sk === 'clock') return null; if (m.sk.b === 'magic') return { type: 'normal', tPress: pt.T - m.LEAD, pci: { x: pt.loc.x, y: pt.loc.y } };
+  const { rng } = m, bt = m.batter(), r = bt.r, off = m.bat(), fool = T => 1 + ((T[pt.sk] || 1) - 1) * (pt.pw || 1), foolT = fool({ sonic: 1.9, shadow: 1.35, lost: 1.3, domain: 1.3, rubber: 1.75, spiral: 1.15, almost: 2 }), foolP = fool({ sonic: 1.3, shadow: 2.1, lost: 2.2, domain: 1.4, rubber: 1.25, spiral: 1.8, almost: 1.1 }), W = m.opts.timeW, sk = m.isCpu(m.half) ? m.opts.cpuSkill : 0.5, P = PITCH[pt.type];
   if (off.order === 'bunt' || off.order === 'squeeze') {
     if (off.order === 'bunt' && !inZone(pt.loc.x, pt.loc.y) && Math.hypot(pt.loc.x, pt.loc.y - ZONE.midY) > 0.5) return null;
     return { type: 'bunt', tPress: pt.T - m.LEAD + gauss(rng) * 0.02, pci: { x: pt.loc.x + gauss(rng) * 0.05, y: pt.loc.y + gauss(rng) * 0.055 } };
@@ -31,13 +32,13 @@ export function cpuSwing(m, pt) {
   const brk = Math.min(1.6, Math.abs(P.h) + Math.max(0, -P.v - 0.35)), noise = 0.125 - r.eye * 0.0009 + brk * 0.035 * (pt.q / 75);
   const ex = Math.max(0, Math.abs(pt.loc.x + gauss(rng) * noise) - ZONE.x), py = pt.loc.y + gauss(rng) * noise, ey = Math.max(0, ZONE.lo - py, py - ZONE.hi), out = Math.hypot(ex, ey);
   let pr = out === 0 ? 0.7 : 0.6 * Math.exp(-out / 0.085); if (m.strikes === 2) pr = Math.min(0.96, pr * 1.28 + 0.05); if (m.balls === 3 && m.strikes < 2) pr *= m.strikes === 0 ? 0.25 : 0.75; if (m.balls === 0 && m.strikes === 0) pr *= 0.62;
-  if (off.order === 'hitrun') pr = Math.max(pr, 0.88);
+  if (off.order === 'hitrun') pr = Math.max(pr, 0.88); if (pt.sk === 'cousin') pr = Math.max(pr, 0.55); if (pt.sk === 'shadow' || pt.sk === 'lost') pr = pr * 0.6 + 0.24;
   if (rng() > pr) return null;
   const last = m.lastPitch, dv = last ? Math.min(30, Math.abs(last.velo - pt.velo)) : 10;
   const st = W * (0.54 - r.con * 0.0016 + (pt.q - 60) * 0.0022 + dv * 0.0035 + (pt.velo - 145) * 0.002 - (sk - 0.5) * 0.14);
   const sp = 0.122 - r.con * 0.00042 + (pt.q - 60) * 0.0005 + brk * 0.012 - (sk - 0.5) * 0.03;
   const type = off.order === 'hitrun' || (m.strikes === 2 && r.pow < 72) ? 'contact' : r.pow > 72 && m.balls > m.strikes && rng() < 0.5 ? 'power' : 'normal';
-  return { type, tPress: pt.T - m.LEAD + gauss(rng) * st + (P.spd < 0.9 ? -0.12 : 0.08) * W, pci: { x: pt.loc.x + gauss(rng) * sp * 1.15, y: pt.loc.y - 0.012 + gauss(rng) * sp } };
+  return { type, tPress: pt.T - m.LEAD + gauss(rng) * st * foolT + (P.spd < 0.9 ? -0.12 : 0.08) * W, pci: { x: pt.loc.x + gauss(rng) * sp * 1.15 * foolP, y: pt.loc.y - 0.012 + gauss(rng) * sp * foolP } };
 }
 
 export function cpuManage(m) {
