@@ -9,7 +9,7 @@ export function portrait(player, team, { pose = player.p ? 'pitcher' : 'batter',
   try {
     init();
     const c = new Character(player, { ...team, league: team.league }, { role: pose === 'batter' ? 'b' : 'f', home: !!team.isHome }); c.detail(true); const side = player.bats === 'L' ? 'L' : 'R', left = pose === 'batter' ? side === 'L' : player.throws === 'L';
-    c.group.rotation.y = pose === 'batter' ? (left ? 0.45 : -0.45) : left ? 0.25 : -0.25; for (let i = 0; i < 2; i++) c.apply(pose === 'batter' ? { anim: 'stance', at: 0.4, batSide: side } : { anim: 'hold', at: 0 }); scene.add(c.group);
+    c.group.rotation.y = pose === 'batter' ? (left ? 0.45 : -0.45) : left ? 0.25 : -0.25; if (flip) c.group.rotation.y *= -1; for (let i = 0; i < 2; i++) c.apply(pose === 'batter' ? { anim: 'stance', at: 0.4, batSide: side } : { anim: 'hold', at: 0 }); scene.add(c.group);
     cam.position.set(0, 1.55, 5.6); cam.lookAt(0, 1.24, 0); r.render(scene, cam); const url = r.domElement.toDataURL('image/webp', 0.9); c.dispose(); if (cache.size > 160) cache.delete(cache.keys().next().value); cache.set(key, url); return url;
   } catch { return ''; }
 }
