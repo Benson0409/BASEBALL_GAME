@@ -4,21 +4,22 @@ export const HZ = 60, DT = 1 / HZ;
 const G = 11.6, KD = 0.0031, KL = 0.0011;
 
 // 自由球軌跡預先算好；守備 AI 與畫面都讀同一份
-export function flyPath(p0, v0, { spin = 0, sec = 11, batted = false } = {}) {
+export function flyPath(p0, v0, { spin = 0, sec = 11, batted = false, env = null } = {}) {
   let { x, y, z } = p0, [vx, vy, vz] = v0;
   const pts = [], n = Math.round(sec * HZ);
   const r = { pts, bounce: -1, wall: -1, hr: -1, grd: false, rest: n, stand: -1, fair: null, foulAt: -1, dist: 0, land: null, apex: y, spd: [] };
-  let rolling = false, bounces = 0;
+  let rolling = false, bounces = 0; const wx = env ? env.x * 0.55 : 0, wz = env ? env.z * 0.55 : 0, RF = env?.roll || 1, KP = env?.keep || 1;
   for (let i = 0; i <= n; i++) {
     pts.push(x, y, z); const sp = Math.hypot(vx, vy, vz); r.spd.push(sp); if (y > r.apex) r.apex = y;
     if (r.hr >= 0 && y < 0.1) { r.rest = i; break; }
     if (rolling) {
-      const h = Math.hypot(vx, vz), d = (h > 14 ? 2.6 : 2.1) * DT; if (h <= d) { r.rest = i; if (batted && r.fair === null) { r.fair = isFair(x, z); if (!r.fair) r.foulAt = i; } break; }
+      const h = Math.hypot(vx, vz), d = (h > 14 ? 2.6 : 2.1) * RF * DT; if (h <= d) { r.rest = i; if (batted && r.fair === null) { r.fair = isFair(x, z); if (!r.fair) r.foulAt = i; } break; }
       vx -= (vx / h) * d; vz -= (vz / h) * d;
     } else {
       const h = Math.hypot(vx, vz) || 1e-6;
-      const ax = -KD * sp * vx - spin * KL * sp * vy * (vx / h), az = -KD * sp * vz - spin * KL * sp * vy * (vz / h);
-      const ay = -G - KD * sp * vy + spin * KL * sp * h;
+      const k = Math.min(1, Math.max(0, y / 9)), rx = vx - wx * k, rz = vz - wz * k, rs = Math.hypot(rx, vy, rz); // 風越高越強
+      const ax = -KD * rs * rx - spin * KL * sp * vy * (vx / h), az = -KD * rs * rz - spin * KL * sp * vy * (vz / h);
+      const ay = -G - KD * rs * vy + spin * KL * sp * h;
       vx += ax * DT; vy += ay * DT; vz += az * DT;
     }
     const px = x, pz = z; x += vx * DT; y += vy * DT; z += vz * DT;
@@ -27,7 +28,7 @@ export function flyPath(p0, v0, { spin = 0, sec = 11, batted = false } = {}) {
       if (r.bounce < 0) { r.bounce = i + 1; r.land = { x, z }; r.dist = Math.hypot(x, z); }
       if (batted && r.fair === null && (z > 0.5 || Math.abs(x) > -z + 4)) { r.fair = false; r.foulAt = i + 1; }
       if (batted && r.fair === null && Math.hypot(x, z) > 27.4) { r.fair = isFair(x, z); if (!r.fair) r.foulAt = i + 1; }
-      const keep = bounces > 1 ? 0.94 : Math.abs(vy) > 14 ? 0.74 : 0.86; vy = Math.abs(vy) * 0.42; vx *= keep; vz *= keep; if (vy < 1.1) { rolling = true; vy = 0; }
+      const keep = (bounces > 1 ? 0.94 : Math.abs(vy) > 14 ? 0.74 : 0.86) * KP; vy = Math.abs(vy) * 0.42; vx *= keep; vz *= keep; if (vy < 1.1) { rolling = true; vy = 0; }
     }
     if (batted && r.fair !== true && r.hr < 0 && Math.abs(x) > -z + 2) { // 界外：本壘後方護網與看台
       if (z > NET.z && pz <= NET.z && y < NET.y && Math.abs(x) < NET.x) { z = NET.z - 0.1; vz *= -0.12; vx *= 0.3; vy *= 0.4; }

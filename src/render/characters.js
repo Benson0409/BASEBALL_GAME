@@ -2,6 +2,8 @@
 import { CELE } from './celebrate.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import LOOKS from '../data/looks.json' with { type: 'json' };
+import castClips from './cast-clips.json' with { type: 'json' };
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const B = { hip: 0, chest: 1, head: 2, uaL: 3, faL: 4, uaR: 5, faR: 6, thL: 7, shL: 8, ftL: 9, thR: 10, shR: 11, ftR: 12, bat: 13 };
@@ -17,36 +19,37 @@ bodyMat.onBeforeCompile = s => {
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vSurf; varying vec3 vRest;')
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurf.x;')
     .replace('#include <color_fragment>', `#include <color_fragment>
-      { float px = fwidth(vRest.y) * 260.0; float weave = sin(vRest.y * 520.0) * sin((vRest.x + vRest.z) * 520.0); diffuseColor.rgb *= 1.0 + vSurf.y * 0.055 * weave * clamp(1.0 - px, 0.0, 1.0);
-        float fold = sin(vRest.y * 34.0 + sin(vRest.x * 21.0 + vRest.z * 13.0) * 1.6); diffuseColor.rgb *= 1.0 - vSurf.y * 0.05 * smoothstep(0.35, 1.0, fold); }`)
-    .replace('#include <opaque_fragment>', `float rim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0); outgoingLight += diffuseColor.rgb * rim * (0.35 + 0.35 * clamp(normal.y, 0.0, 1.0));
+      { float px = fwidth(vRest.y) * 260.0; float cl = max(vSurf.y, 0.0), hr = max(-vSurf.y, 0.0); if (hr > 0.0) { float a = atan(vRest.x, vRest.z + 0.02) * 46.0 + sin(vRest.y * 38.0) * 1.3; float st = sin(a) * 0.6 + sin(a * 2.3 + vRest.y * 60.0) * 0.4; diffuseColor.rgb *= 1.0 + hr * 0.13 * st * clamp(1.0 - px * 0.5, 0.0, 1.0); } float weave = sin(vRest.y * 520.0) * sin((vRest.x + vRest.z) * 520.0); diffuseColor.rgb *= 1.0 + cl * 0.055 * weave * clamp(1.0 - px, 0.0, 1.0);
+        float fold = sin(vRest.y * 34.0 + sin(vRest.x * 21.0 + vRest.z * 13.0) * 1.6); diffuseColor.rgb *= 1.0 - cl * 0.05 * smoothstep(0.35, 1.0, fold); }`)
+    .replace('#include <opaque_fragment>', `float rim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0); outgoingLight += diffuseColor.rgb * rim * (0.12 + 0.14 * clamp(normal.y, 0.0, 1.0));
       #include <opaque_fragment>`);
 };
 const lineMat = new THREE.MeshBasicMaterial({ color: '#1a1f28', side: THREE.BackSide });
-lineMat.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normal * 0.0095;'); };
+export const lineW = { value: 0.0095 }; // 描邊粗細；大頭特寫時改細
+lineMat.onBeforeCompile = s => { s.uniforms.lineW = lineW; s.vertexShader = 'uniform float lineW;\n' + s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normal * lineW;'); };
 
 const cache = {}; let HI = true; // HI：近景用的高細節
 const n2 = (h, l) => (HI ? h : l);
 const G = {
-  sph: (r, w = 12, h = 8) => { w = n2(Math.round(w * 1.6), w); h = n2(Math.round(h * 1.6), h); return (cache[`s${r}${w},${h}`] ||= new THREE.SphereGeometry(r, w, h)); },
-  cap: (r, l) => { const a = n2(6, 3), b = n2(16, 9); return (cache[`c${r}${l},${a}`] ||= new THREE.CapsuleGeometry(r, l, a, b)); },
-  cyl: (a, b, h, n = 12) => { n = n2(Math.round(n * 1.7), n); return (cache[`y${a}${b}${h},${n}`] ||= new THREE.CylinderGeometry(a, b, h, n)); },
-  dome: r => (cache[`d${r}${HI}`] ||= new THREE.SphereGeometry(r, n2(30, 18), n2(14, 8), 0, Math.PI * 2, 0, Math.PI * 0.52)),
-  tor: (r, t, arc = Math.PI * 2) => (cache[`t${r}${t}${arc}${HI}`] ||= new THREE.TorusGeometry(r, t, n2(8, 5), n2(28, 14), arc)),
+  sph: (r, w = 12, h = 8) => { const q = HI === 2 ? 3.4 : 1.6; w = n2(Math.round(w * q), w); h = n2(Math.round(h * q), h); return (cache[`s${r}${w},${h}`] ||= new THREE.SphereGeometry(r, w, h)); },
+  cap: (r, l) => { const a = n2(HI === 2 ? 12 : 6, 3), b = n2(HI === 2 ? 36 : 16, 9); return (cache[`c${r}${l},${a}`] ||= new THREE.CapsuleGeometry(r, l, a, b)); },
+  cyl: (a, b, h, n = 12) => { n = n2(Math.round(n * (HI === 2 ? 4 : 1.7)), n); return (cache[`y${a}${b}${h},${n}`] ||= new THREE.CylinderGeometry(a, b, h, n)); },
+  dome: r => (cache[`d${r}${HI}`] ||= new THREE.SphereGeometry(r, n2(HI === 2 ? 80 : 30, 18), n2(HI === 2 ? 36 : 14, 8), 0, Math.PI * 2, 0, Math.PI * 0.52)),
+  tor: (r, t, arc = Math.PI * 2) => (cache[`t${r}${t}${arc}${HI}`] ||= new THREE.TorusGeometry(r, t, n2(HI === 2 ? 14 : 8, 5), n2(HI === 2 ? 80 : 28, 14), arc)),
   // 帽簷：前緣微彎的薄片
-  brim: () => (cache[`b${HI}`] ||= (() => { const g = new THREE.CylinderGeometry(0.2, 0.2, 0.018, n2(32, 18), 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setY(i, p.getY(i) - x * x * 1.25); } g.computeVertexNormals(); return g; })()),
+  brim: () => (cache[`b${HI}`] ||= (() => { const g = new THREE.CylinderGeometry(0.2, 0.2, 0.018, n2(HI === 2 ? 90 : 32, 18), 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setY(i, p.getY(i) - x * x * 1.25); } g.computeVertexNormals(); return g; })()),
   // 百褶裙
   skirt: () => (cache[`k${HI}`] ||= (() => { const n = 56, g = new THREE.CylinderGeometry(0.19, 0.31, 0.21, n, 3, true), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), y = p.getY(i), a = Math.atan2(z, x), k = 1 + Math.sin(a * 14) * 0.05 * (0.5 - y / 0.21); p.setX(i, x * k); p.setZ(i, z * k); } g.computeVertexNormals(); return g; })()),
   pom: () => (cache.pom ||= (() => { const g = new THREE.IcosahedronGeometry(0.15, 4), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.86 + 0.26 * Math.abs(Math.sin(x * 71 + y * 47) * Math.cos(z * 63 - y * 39)); p.setXYZ(i, x * k, y * k, z * k); } g.computeVertexNormals(); return g; })()),
 };
 // 材質代號 → [粗糙度, 布紋強度]
-const MAT = { cloth: [0.86, 1], skin: [0.58, 0], hair: [0.62, 0], gloss: [0.2, 0], leather: [0.5, 0], eye: [0.12, 0], metal: [0.28, 0], rubber: [0.8, 0], wood: [0.34, 0] };
+const MAT = { cloth: [0.86, 1], skin: [0.58, 0], hair: [0.62, -1], gloss: [0.2, 0], leather: [0.5, 0], eye: [0.12, 0], metal: [0.28, 0], rubber: [0.8, 0], wood: [0.34, 0] };
 class Builder {
-  constructor() { this.g = []; this.m = 'cloth'; }
+  constructor() { this.g = []; this.m = 'cloth'; this.soft = null; }
   add(geo, bone, color, pos = [0, 0, 0], rot = [0, 0, 0], scl = [1, 1, 1], mat = this.m) {
     const src = geo.index ? geo : geo.clone(), g = geo.index ? geo.clone() : src; g.deleteAttribute('uv'); if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]); g.applyMatrix4(new THREE.Matrix4().compose(V(...pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), V(...scl)));
     const n = g.attributes.position.count, c = new THREE.Color(color), col = new Float32Array(n * 3), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), sf = new Float32Array(n * 2), S = MAT[mat];
-    for (let i = 0; i < n; i++) { c.toArray(col, i * 3); si[i * 4] = bone; sw[i * 4] = 1; sf[i * 2] = S[0]; sf[i * 2 + 1] = S[1]; }
+    for (let i = 0; i < n; i++) { c.toArray(col, i * 3); si[i * 4] = bone; sw[i * 4] = 1; sf[i * 2] = S[0]; sf[i * 2 + 1] = S[1]; if (this.soft && bone === 2) { const k = Math.min(this.soft[2], Math.max(0, (this.soft[0] - (g.attributes.position.getY(i) - BIND[2].y)) / this.soft[1])); si[i * 4 + 1] = 1; sw[i * 4] = 1 - k; sw[i * 4 + 1] = k; } }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); g.setAttribute('aSurf', new THREE.BufferAttribute(sf, 2)); this.g.push(g);
   }
   use(m) { this.m = m; return this; }
@@ -56,12 +59,14 @@ class Builder {
 const BIND = [V(0, 0.66, 0), V(0, 0.76, 0), V(0, 1.2, 0), V(0.235, 1.12, 0), V(0.235, 0.87, 0), V(-0.235, 1.12, 0), V(-0.235, 0.87, 0), V(0.11, 0.66, 0), V(0.11, 0.35, 0), V(0.11, 0.04, 0), V(-0.11, 0.66, 0), V(-0.11, 0.35, 0), V(-0.11, 0.04, 0), V(0, 0, 0)];
 const PARENT = [-1, 0, 1, 1, 3, 1, 5, 0, 7, 8, 0, 10, 11, -1];
 
+// 客隊球衣一律深色、主隊一律白色系，兩隊顏色再接近也分得出來
+export function roadKit(c) { const L = lum(c.p), j = L <= 0.205 ? mix(c.p, '#0a0f18', 0.28) : lum(c.s) <= 0.1 ? mix(c.s, '#3a4456', 0.25) : mix(c.p, '#0a0f18', 0.62); return { jersey: mix(j, '#8f99a6', 0.05), ink: L > 0.3 ? c.p : '#f7f3e8' }; }
 function buildGeometry({ colors, role, look, lefty, home, hi = true }) {
   HI = hi; const b = new Builder(), at = (i, x, y, z) => [BIND[i].x + x, BIND[i].y + y, BIND[i].z + z], dance = role === 'd', bat = role === 'b', run = role === 'r', helm = bat || run, PI = Math.PI;
-  const jersey = dance || role === 'm' ? colors.p : home ? '#f7f3e8' : mix(colors.p, '#9aa3ad', 0.12), sleeve = colors.p, pants = home ? '#f4f0e4' : '#c9ced3', dark = lum(colors.p) > 0.5, acc = dance || role === 'm' ? (colors.p === '#ffffff' ? '#1d2430' : '#f7f3e8') : home ? colors.p : dark ? '#1d2430' : '#f7f3e8', cap = colors.p, brim = lum(colors.s) > 0.93 ? colors.p : colors.s;
+  const road = roadKit(colors), jersey = dance || role === 'u' || role === 'a' ? colors.p : home ? '#efebe0' : road.jersey, sleeve = colors.p, pants = role === 'a' ? mix(colors.p, '#000000', 0.25) : role === 'u' ? '#8d949e' : home ? '#ece8dc' : '#9da5af', acc = role === 'a' ? mix(colors.p, '#000000', 0.25) : dance ? (colors.p === '#ffffff' ? '#1d2430' : '#f7f3e8') : role === 'u' ? '#f7f3e8' : home ? colors.p : road.ink, cap = colors.p, brim = lum(colors.s) > 0.93 ? colors.p : colors.s;
   const w = look.wide, skin = look.skin, shade = mix(skin, '#8a3c22', 0.2), RX = 0.2146 * w, RZ = 0.1702 * w;
   // ---- 軀幹 ----
-  b.use('cloth'); b.add(G.cap(0.185, 0.2), 1, jersey, at(1, 0, 0.17, 0), [0, 0, 0], [1.16 * w, 1.02, 0.92 * w]);
+  b.use('cloth'); b.add(G.cap(0.185, 0.2), 1, jersey, at(1, 0, 0.17, 0), [0, 0, 0], [1.16 * w, 1.02, 0.92 * w]); if (look.belly) { b.add(G.sph(0.17, 16, 12), 1, jersey, at(1, 0, 0.062, 0.03), [0, 0, 0], [1.14 * w, 0.62, 0.9 + look.belly * 0.14]); b.add(G.cap(0.012, 0.09), 1, acc, at(1, 0, 0.062, 0.031 + 0.17 * (0.9 + look.belly * 0.14)), [0, 0, 0], [1.1, 1, 0.5]); }
   if (!dance) {
     b.add(G.sph(0.19), 0, pants, at(0, 0, 0, 0), [0, 0, 0], [1.1 * w, 0.72, 0.95 * w]);
     b.add(G.cap(0.012, 0.32), 1, acc, at(1, 0, 0.17, RZ + 0.001), [0.02, 0, 0], [1.1, 1, 0.5]);
@@ -75,29 +80,46 @@ function buildGeometry({ colors, role, look, lefty, home, hi = true }) {
     b.add(G.cyl(0.194, 0.198, 0.05, 20), 0, colors.p, at(0, 0, 0.1, 0), [0, 0, 0], [1.05 * w, 1, 0.92 * w]); b.add(G.tor(0.1, 0.014), 1, '#ffffff', at(1, 0, 0.392, 0.004), [PI / 2 - 0.15, 0, 0]);
     b.add(G.tor(0.184, 0.012), 1, '#ffffff', at(1, 0, 0.1, 0), [PI / 2, 0, 0], [1.155 * w, 0.925 * w, 1]);
   }
+  if (role === 'a') { b.use('cloth'); b.add(G.sph(0.1, 14, 10), 1, '#fbf8ef', at(1, 0, 0.27, RZ - 0.052), [0.1, 0, 0], [0.78, 1.5, 0.66]); for (const s of [1, -1]) { b.add(G.cap(0.03, 0.17), 1, mix(colors.p, '#ffffff', 0.14), at(1, s * 0.066, 0.25, RZ + 0.004), [0.08, 0, s * -0.3], [1.15, 1, 0.42]); b.add(G.cap(0.024, 0.035), 1, '#fbf8ef', at(1, s * 0.045, 0.385, 0.092), [0.5, 0, s * 0.85], [1, 1, 0.5]); } b.add(G.sph(0.026, 10, 8), 1, colors.s, at(1, 0, 0.365, 0.118), [0, 0, 0], [1.1, 0.95, 0.8]); b.add(G.cap(0.022, 0.15), 1, colors.s, at(1, 0, 0.25, RZ + 0.012), [0.14, 0, 0], [1.1, 1, 0.45]); }
   b.use('skin'); b.add(G.cyl(0.075, 0.085, 0.1, 10), 1, skin, at(1, 0, 0.42, 0));
   // ---- 頭 ----
-  b.add(G.sph(0.262, 20, 14), 2, skin, at(2, 0, 0.215, 0.005), [0, 0, 0], [1.02, 0.97, 0.98]); if (!dance) b.add(G.sph(0.1, 12, 8), 2, skin, at(2, 0, 0.05, 0.115), [0, 0, 0], [1.3, 0.6, 1]);
-  const ey = dance ? 1.14 : 1;
+  const cast = role === 'a', fem = dance || !!look.fem; const fc = fem ? 0 : look.face ?? 0; b.add(G.sph(0.262, 20, 14), 2, skin, at(2, 0, 0.215, 0.005), [0, 0, 0], [1.02 + fc * 0.035, 0.97, 0.98]); if (!fem) { b.add(G.sph(0.1, 12, 8), 2, skin, at(2, 0, 0.05 - look.chin * 0.02, 0.115), [0, 0, 0], [1.3 + fc * 0.35, 0.6 + look.chin * 0.22, 1]); if (fc > 0.5 && look.beard < 4) for (const s of [1, -1]) b.add(G.sph(0.15, 16, 12), 2, skin, at(2, s * 0.098, 0.118, 0.05), [0, 0, 0], [0.94 + fc * 0.16, 0.88, 0.98]); }
+  const ey = fem ? 1.14 : 1;
   for (const s of [1, -1]) {
     b.add(G.sph(0.055, 8, 6), 2, skin, at(2, s * 0.262, 0.19, -0.005), [0, 0, 0], [0.55, 1, 0.8]); if (hi) b.add(G.sph(0.034, 8, 6), 2, shade, at(2, s * 0.28, 0.19, 0.008), [0, 0, 0], [0.35, 1, 0.75]);
     b.add(G.sph(0.056, 12, 10), 2, '#ffffff', at(2, s * 0.092, 0.225, 0.226), [0, s * 0.3, 0], [0.88 * ey, 1.15 * ey, 0.42], 'eye');
     b.add(G.sph(0.036, 10, 8), 2, look.iris, at(2, s * 0.087, 0.221, 0.2435), [0, s * 0.3, 0], [0.9 * ey, 1.18 * ey, 0.36], 'eye'); b.add(G.sph(0.022, 8, 6), 2, '#120e0c', at(2, s * 0.0855, 0.22, 0.2545), [0, s * 0.3, 0], [0.95 * ey, 1.2 * ey, 0.3], 'eye');
     b.add(G.sph(0.0105, 6, 4), 2, '#ffffff', at(2, s * 0.086 + 0.012, 0.242, 0.262), [0, 0, 0], [1, 1, 0.6], 'eye');
-    b.add(G.cap(0.0085, 0.082), 2, dance ? '#1a1412' : mix(shade, '#2a1712', 0.55), at(2, s * 0.094, 0.224 + 0.062 * ey, 0.24), [0, s * 0.34, PI / 2 + s * 0.08], [dance ? 1.4 : 1, 1, 1]); // 上眼線
-    b.use('hair').add(G.cap(0.0135, 0.072), 2, look.hair, at(2, s * 0.095, dance ? 0.322 : 0.308, 0.23), [0, 0, PI / 2 + s * look.brow], [dance ? 0.7 : 1.3, 1, 1]); b.use('skin');
-    b.add(G.sph(0.035, 8, 6), 2, mix(skin, '#ff7a6c', dance ? 0.38 : 0.3), at(2, s * 0.16, 0.135, 0.19), [0, s * 0.6, 0], [1, 0.65, 0.35]);
-    if (look.black && !dance) b.add(G.cap(0.013, 0.045), 2, '#1b1a1c', at(2, s * 0.112, 0.163, 0.236), [0.1, s * 0.4, PI / 2 + s * 0.12], [1, 1, 0.35]);
+    if (look.fierce) { b.add(G.sph(0.064, 14, 10), 2, skin, at(2, s * 0.098, 0.28, 0.211), [0.1, s * 0.3, s * 0.34], [1.1, 0.5, 0.6]); b.add(G.cap(0.013, 0.088), 2, '#1a0f0c', at(2, s * 0.092, 0.257, 0.259), [0, s * 0.34, PI / 2 + s * 0.34], [0.6, 1, 0.7]); }
+    else b.add(G.cap(0.0085, 0.082), 2, fem ? '#1a1412' : mix(shade, '#2a1712', 0.55), at(2, s * 0.094, 0.224 + 0.062 * ey, 0.24), [0, s * 0.34, PI / 2 + s * 0.08], [fem ? 1.4 : 1, 1, 1]); // 上眼線
+    b.use('hair').add(G.cap(0.0135, 0.072), 2, look.hair, look.fierce ? at(2, s * 0.096, 0.268, 0.266) : at(2, s * 0.092, fem ? 0.322 : 0.297, fem ? 0.23 : 0.237), [0, fem ? 0 : s * 0.3, PI / 2 + s * (look.fierce ? 0.34 : fem ? look.brow : look.brow * 0.55 - 0.06)], look.fierce ? [1.45, 1.15, 1.2] : [fem ? 0.7 : 1.2 * look.bw, fem ? 1 : 0.86, 1]); b.use('skin');
+    b.add(G.sph(0.035, 8, 6), 2, mix(skin, '#ff7a6c', fem ? 0.38 : 0.3), at(2, s * 0.16, 0.135, 0.19), [0, s * 0.6, 0], [1, 0.65, 0.35]);
+    if (!fem && !look.fierce && look.eye && !(look.eye === 2 && look.black)) b.add(G.sph(0.0625, 12, 9), 2, skin, at(2, s * 0.095, look.eye === 1 ? 0.272 : 0.17, 0.214), [0, s * 0.3, s * (look.eye === 1 ? -0.16 : 0)], [1, look.eye === 1 ? 0.62 : 0.42, 0.58]);
+    if (look.black && !fem) b.add(G.cap(0.013, 0.045), 2, '#1b1a1c', at(2, s * 0.112, 0.163, 0.236), [0.1, s * 0.4, PI / 2 + s * 0.12], [1, 1, 0.35]);
   }
-  b.add(G.sph(0.034, 10, 8), 2, mix(skin, '#b0532f', 0.18), at(2, 0, 0.165, 0.262), [0, 0, 0], dance ? [0.6, 0.5, 0.6] : [1.05, 0.85, 0.9]);
-  if (dance) { b.add(new THREE.SphereGeometry(0.05, 18, 8, 0, PI * 2, PI / 2, PI / 2), 2, '#a03338', at(2, 0, 0.123, 0.231), [0.16, 0, 0], [1.05, 0.82, 0.36]); b.add(new THREE.SphereGeometry(0.046, 18, 4, 0, PI * 2, PI / 2, PI * 0.13), 2, '#ffffff', at(2, 0, 0.123, 0.234), [0.16, 0, 0], [1.05, 0.82, 0.37], 'eye'); for (const s of [1, -1]) b.add(G.sph(0.008, 6, 4), 2, shade, at(2, s * 0.057, 0.125, 0.229)); }
+  b.add(G.sph(0.034, 10, 8), 2, mix(skin, '#b0532f', 0.18), at(2, 0, 0.165, 0.262), [0, 0, 0], fem ? [0.6, 0.5, 0.6] : [[1.05, 0.85, 0.9], [0.82, 1.08, 1.05], [1.32, 0.86, 0.92], [0.86, 0.76, 0.75]][look.nose]);
+  if (fem) { b.add(new THREE.SphereGeometry(0.05, 18, 8, 0, PI * 2, PI / 2, PI / 2), 2, '#a03338', at(2, 0, 0.123, 0.231), [0.16, 0, 0], [1.05, 0.82, 0.36]); b.add(new THREE.SphereGeometry(0.046, 18, 4, 0, PI * 2, PI / 2, PI * 0.13), 2, '#ffffff', at(2, 0, 0.123, 0.234), [0.16, 0, 0], [1.05, 0.82, 0.37], 'eye'); for (const s of [1, -1]) b.add(G.sph(0.008, 6, 4), 2, shade, at(2, s * 0.057, 0.125, 0.229)); }
+  else if (look.fierce) { b.add(G.sph(0.072, 18, 12), 2, '#4a1210', at(2, 0, 0.07, 0.212), [0.25, 0, 0], [1.25, 0.86, 0.5]); b.add(G.sph(0.046, 12, 8), 2, '#d9605c', at(2, 0, 0.04, 0.232), [0.3, 0, 0], [1.1, 0.55, 0.4]); b.add(G.sph(0.066, 16, 8), 2, '#ffffff', at(2, 0, 0.112, 0.222), [0.25, 0, 0], [1.12, 0.24, 0.5], 'eye'); b.add(G.sph(0.05, 12, 6), 2, '#ffffff', at(2, 0, 0.022, 0.217), [0.3, 0, 0], [1.02, 0.2, 0.45], 'eye'); }
   else if (look.mouth) b.add(G.cap(0.011, 0.075), 2, '#5a231b', at(2, 0, 0.092, 0.238), [0.2, 0, PI / 2 + 0.06]);
   else { b.add(G.sph(0.045, 10, 6), 2, '#6b231d', at(2, 0, 0.093, 0.224), [0.3, 0, 0], [1.15, 0.5, 0.4]); b.add(G.sph(0.036, 8, 5), 2, '#ffffff', at(2, 0, 0.104, 0.231), [0.3, 0, 0], [1.1, 0.2, 0.4], 'eye'); }
-  b.use('hair'); if (!dance) {
-    if (look.beard) { b.add(G.sph(0.235, 16, 10), 2, look.hair, at(2, 0, 0.118, 0.018), [0, 0, 0], [1.0, 0.76, 0.93]); if (hi) for (let i = -3; i <= 3; i++) b.add(G.sph(0.045, 6, 5), 2, mix(look.hair, '#ffffff', 0.04), at(2, i * 0.052, 0.0 + Math.abs(i) * 0.014, 0.17 - Math.abs(i) * 0.018), [0, 0, 0], [0.8, 1.1, 0.8]); }
-    if (look.stache) b.add(G.cap(0.02, 0.09), 2, look.hair, at(2, 0, 0.127, 0.253), [0, 0, PI / 2], [1, 1, 0.7]);
-    b.add(G.sph(0.262, 16, 10), 2, look.hair, at(2, 0, 0.225, -0.035), [0, 0, 0], [1.045, 0.93, 0.95]); for (const s of [1, -1]) b.add(G.cap(0.026, 0.06), 2, look.hair, at(2, s * 0.245, 0.2, 0.062), [0, 0, s * 0.1], [0.55, 1, 1.1]);
-    if (look.long) { b.add(G.sph(0.16, 12, 8), 2, look.hair, at(2, 0, 0.06, -0.15), [0, 0, 0], [1.2, 0.9, 0.7]); if (hi) for (let i = -2; i <= 2; i++) b.add(G.sph(0.062, 8, 6), 2, look.hair, at(2, i * 0.07, -0.03 + Math.abs(i) * 0.02, -0.17), [0.2, 0, i * 0.12], [0.8, 1.3, 0.7]); }
+  b.use('hair'); if (!fem) {
+    const H = look.hair, H2 = mix(H, '#ffffff', 0.05), F = look.beard, up = look.fierce ? -0.045 : 0;
+    if (F === 1) b.use('skin').add(G.sph(0.236, 18, 12), 2, mix(skin, H, 0.3), at(2, 0, 0.128, 0.0165), [0, 0, 0], [1.005, 0.72, 0.935]), b.use('hair'); // 鬍渣
+    if (F >= 4) { // 落腮鬍
+      b.add(G.sph(0.235, 18, 12), 2, H, at(2, 0, 0.112, 0.02), [0, 0, 0], [1.0 + (look.face || 0) * 0.04, 0.76, 0.93]); for (const s of [1, -1]) b.add(G.cap(0.034, 0.13), 2, H, at(2, s * 0.224, 0.16, 0.066), [-0.3, 0, s * -0.02], [0.95, 1, 1.35]), b.add(G.sph(0.08, 12, 9), 2, H, at(2, s * (0.176 + Math.max(0, look.face || 0) * 0.012), 0.082, 0.085), [0, 0, 0], [0.92, 1, 1]);
+      if (hi) for (let i = -2; i <= 2; i++) b.add(G.sph(0.066, 10, 8), 2, H, at(2, i * 0.062, 0.018 + Math.abs(i) * 0.02 + up, 0.142 - Math.abs(i) * 0.028), [0, 0, 0], [0.95, 0.85, 0.85]);
+      if (F === 5) b.soft = [0.02, 0.22, 0.45]; if (F === 5) for (let r = 0; r < 2; r++) for (let i = -2 + r; i <= 2 - r; i++) b.add(G.sph(0.082 - r * 0.012, 12, 9), 2, (i + r) % 2 ? H2 : H, at(2, i * 0.055, -0.04 - r * 0.055 + Math.abs(i) * 0.02, 0.145 - Math.abs(i) * 0.022), [-0.15, 0, i * 0.12], [0.9, 1.15, 0.85]); // 大鬍子
+    }
+    b.soft = null; if (F === 3) { b.add(G.sph(0.062, 12, 9), 2, H, at(2, 0, 0.012 + up, 0.196), [0.25, 0, 0], [1.05, 0.95, 0.62]); for (const s of [1, -1]) b.add(G.cap(0.0135, 0.05), 2, H, at(2, s * 0.072, 0.082 + up / 2, 0.226), [0.2, 0, s * 0.12], [1, 1, 0.8]); }
+    if (F >= 2) for (const s of [1, -1]) b.add(G.cap(F === 2 ? 0.021 : 0.0165, 0.056), 2, H, at(2, s * 0.037, F === 2 ? 0.13 : 0.133, 0.25), [0, s * 0.28, PI / 2 - s * (F === 2 ? 0.3 : 0.16)], [1, 1, 0.8]); // 八字鬍
+    b.add(G.sph(0.262, 16, 10), 2, H, at(2, 0, 0.225, -0.035), [0, 0, 0], [1.045, look.cut ? 0.93 : 0.85, 0.95]); if (F < 4) for (const s of [1, -1]) b.add(G.cap(0.026, look.cut ? 0.07 : 0.045), 2, H, at(2, s * 0.245, look.cut ? 0.19 : 0.205, 0.062), [0, 0, s * 0.1], [0.55, 1, 1.1]);
+    b.soft = [0.12, 0.3, 0.75];
+    if (look.cut === 1) for (let i = -3; i <= 3; i++) b.add(G.sph(0.058, 8, 6), 2, i % 2 ? H2 : H, at(2, i * 0.068, 0.045 + Math.abs(i) * 0.016, -0.2 + Math.abs(i) * 0.03), [0.35, 0, i * 0.12], [0.85, 1.15, 0.7]); // 後髮外翹
+    if (look.cut === 2) { b.add(G.sph(0.17, 14, 10), 2, H, at(2, 0, 0.05, -0.14), [0, 0, 0], [1.4, 1.0, 0.7]); for (let i = -4; i <= 4; i++) { const q = i / 4; b.add(G.cap(0.047, 0.17), 2, i % 2 ? H2 : H, at(2, Math.sin(q * 1.75) * 0.262, -0.02 + Math.abs(q) * 0.03, -Math.cos(q * 1.75) * 0.225 + 0.01), [0.08, 0, q * 0.16], [0.95, 1, 0.8]); b.add(G.sph(0.045, 8, 6), 2, i % 2 ? H : H2, at(2, Math.sin(q * 1.75) * 0.285, -0.14 + Math.abs(q) * 0.03, -Math.cos(q * 1.75) * 0.235 + 0.01), [0, 0, 0], [0.9, 0.8, 0.8]); } } // 長髮
+    if (look.cut === 3) for (let i = -6; i <= 6; i++) { const q = i / 6, x = Math.sin(q * 1.95), z = -Math.cos(q * 1.95); for (let k = 0; k < 4; k++) b.add(G.sph(0.034, 8, 6), 2, (k + i) % 2 ? H2 : H, at(2, x * (0.268 + k * 0.008), 0.13 - k * 0.062, z * 0.24 + 0.012), [0, 0, x * 0.1], [0.78, 1.25, 0.78]); } // 辮子
+    if (look.cut === 4) for (let i = -5; i <= 5; i++) for (let k = 0; k < 2; k++) { const q = i / 5; b.add(G.sph(0.064, 10, 8), 2, (k + i) % 2 ? H2 : H, at(2, Math.sin(q * 1.7) * 0.268, 0.145 - k * 0.085, -Math.cos(q * 1.7) * 0.25 + 0.01), [0, 0, 0], [0.9, 0.95, 0.9]); } // 捲髮
+    b.soft = null;
+    if (look.glass && role !== 'c') { b.use('gloss'); const c = look.glass === 2 ? '#e8d81e' : '#1c1f26'; for (const s of [1, -1]) { b.add(G.tor(0.066, 0.0085), 2, c, at(2, s * 0.092, 0.222, 0.274), [0, s * 0.26, 0], [1.08, 0.88, 1]); b.add(G.cap(0.0075, 0.2), 2, c, at(2, s * 0.222, 0.232, 0.168), [PI / 2, s * 0.42, 0], [1, 1, 1]); } b.add(G.cap(0.0075, 0.03), 2, c, at(2, 0, 0.232, 0.287), [0, 0, PI / 2]); b.use('hair'); }
   } else {
     b.add(G.sph(0.275, 20, 14), 2, look.hair, at(2, 0, 0.25, -0.03), [0, 0, 0], [1.05, 1, 1.0]); for (let i = -3; i <= 3; i++) b.add(G.sph(0.075, 10, 8), 2, look.hair, at(2, i * 0.066, 0.385 - Math.abs(i) * 0.016, 0.178 - Math.abs(i) * 0.02), [0.5, 0, -i * 0.12], [0.75, 1.1, 0.55]);
     for (const s of [1, -1]) b.add(G.cap(0.04, 0.13), 2, look.hair, at(2, s * 0.255, 0.17, 0.05), [0, 0, s * 0.06], [0.6, 1, 0.8]);
@@ -105,12 +127,14 @@ function buildGeometry({ colors, role, look, lefty, home, hi = true }) {
     if (look.tail === 0) tie(0, 0.42, -0.25, 0); else if (look.tail === 1) { tie(0.25, 0.36, -0.09, 1); tie(-0.25, 0.36, -0.09, -1); } else { b.add(G.sph(0.24, 16, 10), 2, look.hair, at(2, 0, 0.08, -0.075), [0, 0, 0], [1.16, 0.85, 0.85]); b.use('cloth').add(G.tor(0.276, 0.017, PI), 2, lum(colors.s) > 0.9 ? '#ffd23e' : colors.s, at(2, 0, 0.27, -0.01), [0, 0, 0], [1.05, 1, 1]); }
   }
   // ---- 帽子 / 頭盔 / 面罩 ----
-  if (!dance) {
-    const hm = role === 'f' || role === 'm' ? 'cloth' : 'gloss', lid = helm ? 0.288 : 0.28; b.use(hm); b.add(G.dome(lid), 2, cap, at(2, 0, 0.262, -0.008), [-0.1, 0, 0], [1.02, role === 'f' || role === 'm' ? 0.92 : 1, 1.03]);
+  if (role === 'a') { b.use('hair'); if (!fem) { b.add(G.sph(0.273, 20, 14), 2, look.hair, at(2, 0, 0.262, -0.03), [0, 0, 0], [1.04, 0.95, 1]); for (let i = -3; i <= 3; i++) b.add(G.sph(0.07, 10, 8), 2, i % 2 ? look.hair : mix(look.hair, '#ffffff', 0.06), at(2, i * 0.064 + 0.02, 0.412 - Math.abs(i) * 0.018, 0.165 - Math.abs(i) * 0.02), [0.5, 0, 0.5 - i * 0.12], [0.8, 1.15, 0.6]); } b.use('leather'); b.add(G.tor(0.285, 0.014, PI), 2, '#20242c', at(2, 0, 0.255, -0.02), [0, 0, 0], [1.06, 1.06, 1]); for (const s of [1, -1]) b.add(G.sph(0.07, 12, 9), 2, '#2a303c', at(2, s * 0.292, 0.215, -0.01), [0, 0, 0], [0.45, 1, 1]); b.add(G.cap(0.008, 0.16), 2, '#20242c', at(2, 0.245, 0.12, 0.13), [1.15, -0.5, 0]); b.add(G.sph(0.022, 8, 6), 2, '#ffb23e', at(2, 0.175, 0.07, 0.225)); } // 主播：耳麥
+  if (!dance && role !== 'a') {
+    const soft = role === 'f' || role === 'm' || role === 'u', hm = soft ? 'cloth' : 'gloss', lid = helm ? 0.288 : 0.28; b.use(hm); b.add(G.dome(lid), 2, cap, at(2, 0, 0.262, -0.008), [-0.1, 0, 0], [1.02, soft ? 0.92 : 1, 1.03]);
     b.add(G.brim(), 2, role === 'c' ? cap : brim, at(2, 0, 0.28, role === 'c' ? -0.21 : 0.225), [role === 'c' ? -0.12 : 0.12, 0, 0], [0.98, 1, 0.95]);
-    if (role === 'f' || role === 'm') { b.add(G.sph(0.022, 8, 6), 2, brim, at(2, 0, 0.518, -0.03)); if (hi) for (let i = 0; i < 3; i++) b.add(G.tor(0.2805, 0.0032, PI), 2, mix(cap, '#000000', 0.35), at(2, 0, 0.262, -0.008), [-0.1, i * PI / 3 + PI / 6, 0], [1.02, 0.922, 1.03]); }
+    if (soft) { b.add(G.sph(0.022, 8, 6), 2, brim, at(2, 0, 0.518, -0.03)); if (hi) for (let i = 0; i < 3; i++) b.add(G.tor(0.2805, 0.0032, PI), 2, mix(cap, '#000000', 0.35), at(2, 0, 0.262, -0.008), [-0.1, i * PI / 3 + PI / 6, 0], [1.02, 0.922, 1.03]); }
     if (helm) { const s = lefty ? -1 : 1; b.add(G.sph(0.13, 14, 10), 2, cap, at(2, s * 0.222, 0.2, 0), [0, 0, 0], [0.5, 1.05, 0.95]); b.add(G.sph(0.03, 10, 8), 2, '#15181e', at(2, s * 0.284, 0.19, 0.005), [0, 0, 0], [0.3, 1, 1]); if (look.jaw) b.add(G.cap(0.024, 0.13), 2, cap, at(2, s * 0.215, 0.1, 0.13), [1.15, s * -0.35, 0], [0.6, 1, 1.5]); b.add(G.tor(0.283, 0.009, PI), 2, mix(cap, '#ffffff', 0.12), at(2, 0, 0.268, -0.008), [-0.1, PI / 2, 0], [1.03, 1.01, 1]); }
   }
+  if (role === 'u') { b.use('cloth'); b.add(G.sph(0.05, 10, 8), 0, '#14181f', at(0, 0.17 * w, -0.02, 0.1), [0, 0, 0], [0.9, 1.15, 0.8]); b.use('leather').add(G.cap(0.02, 0.05), 1, '#e9e2cf', at(1, -0.085, 0.27, 0.165), [0.2, 0, 0], [1.1, 1, 0.4]); } // 球袋與胸章
   if (role === 'c') { // 捕手護具
     b.use('leather'); b.add(G.cap(0.18, 0.16), 1, colors.p, at(1, 0, 0.17, 0.045), [0, 0, 0], [1.08 * w, 1, 0.9]);
     for (const y of [0.02, 0.1, 0.18, 0.26]) b.add(G.cap(0.013, 0.2), 1, colors.s, at(1, 0, y, 0.212), [0, 0, PI / 2], [1, 1, 0.8]); for (const s of [1, -1]) { b.add(G.cap(0.04, 0.12), 1, mix(colors.p, '#ffffff', 0.08), at(1, s * 0.09, 0.31, 0.155), [0.25, 0, s * 0.7], [1, 1, 0.6]); b.add(G.cap(0.013, 0.3), 1, '#20242c', at(1, s * 0.11, 0.24, -0.175 * w), [0.1, 0, s * 0.35], [1, 1, 0.5]); }
@@ -157,7 +181,7 @@ const mix = (a, b, t) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).ge
 // 貼圖：左=背號與姓名，中=胸前隊名與號碼，右=帽徽
 function decal(player, team, home, role) {
   const c = document.createElement('canvas'); c.width = 768; c.height = 256; const x = c.getContext('2d'); x.scale(2, 2); x.textAlign = 'center'; x.lineJoin = 'round';
-  const base = role === 'd' || role === 'm' ? '#ffffff' : home ? team.colors.p : lum(team.colors.p) > 0.5 ? '#1d2430' : '#f7f3e8', edge = role === 'd' || role === 'm' ? 'rgba(0,0,0,.3)' : home ? '#ffffff' : 'rgba(0,0,0,.35)', font = '"Arial Black","Noto Sans TC","Microsoft JhengHei",sans-serif';
+  const base = role === 'd' ? '#ffffff' : home ? team.colors.p : roadKit(team.colors).ink, edge = role === 'd' ? 'rgba(0,0,0,.3)' : home ? '#ffffff' : 'rgba(0,0,0,.35)', font = '"Arial Black","Noto Sans TC","Microsoft JhengHei",sans-serif';
   const put = (t, px, py, s, mw, f = base, e = edge) => { x.font = `900 ${s}px ${font}`; x.lineWidth = s * 0.13; x.strokeStyle = e; x.strokeText(t, px, py, mw); x.fillStyle = f; x.fillText(t, px, py, mw); };
   const short = /[\u3040-\u9fff]/.test(player.name) ? player.name.replace(/^.*[.．]/, '').slice(0, 5) : player.name.split(' ').pop(); put(short, 64, 27, 21, 112); put(String(player.num ?? ''), 64, 112, 84, 112); put(team.abbr || '', 192, 58, 40, 112); if (role !== 'd' && role !== 'm') put(String(player.num ?? ''), 224, 108, 34, 50);
   const capInk = lum(team.colors.p) > 0.42 ? '#1b2230' : lum(team.colors.s) > 0.3 ? team.colors.s : '#fff7e2'; put((team.abbr || '').slice(0, 3), 320, 88, 62, 110, capInk, lum(team.colors.p) > 0.42 ? 'rgba(255,255,255,.55)' : 'rgba(0,0,0,.4)');
@@ -181,6 +205,7 @@ const relax = P({ hip: [0, 0.56, -0.03], cr: [0.36, 0, 0], hd: [-0.3, 0, 0], hL:
 const set = P({ hr: [0, -0.55, 0], cr: [0.06, 0.1, 0], hd: [0, 0.45, 0], hL: [0.02, 1.0, 0.3], hR: [-0.04, 0.96, 0.27], fL: [0.12, 0.04, 0.1], fR: [-0.12, 0.04, -0.08] });
 const crouch = P({ hip: [0, 0.27, -0.1], cr: [0.28, 0, 0], hd: [-0.2, 0, 0], hL: [0.06, 0.66, 0.5], hR: [-0.3, 0.42, 0.05], fL: [0.3, 0.04, 0.06], fR: [-0.3, 0.04, 0.06] });
 const stance = P({ hip: [-0.05, 0.57, -0.02], hr: [0, -0.2, 0], cr: [0.2, -0.25, 0], hd: [-0.1, 1.15, 0], fL: [0.3, 0.04, 0.02], fR: [-0.3, 0.04, 0], bat: [-0.24, 1.09, 0.17, -0.28, 0.92, -0.38] });
+const UP0 = P({ hip: [0, 0.6, 0], cr: [0.12, 0, 0], hd: [-0.08, 0, 0], hL: [0.3, 0.7, 0.16], hR: [-0.3, 0.7, 0.16], fL: [0.2, 0.04, 0.04], fR: [-0.2, 0.04, 0.02] }), SAFE0 = P({ hip: [0, 0.54, 0], cr: [0.24, 0, 0], hd: [-0.2, 0, 0], hL: [0.02, 0.86, 0.44], hR: [-0.06, 0.93, 0.38], fL: [0.26, 0.04, 0.05], fR: [-0.26, 0.04, 0.02] }), SAFE1 = P({ hip: [0, 0.54, 0], cr: [0.16, 0, 0], hd: [-0.14, 0, 0], hL: [0.7, 0.98, 0.16], hR: [-0.7, 0.98, 0.16], fL: [0.27, 0.04, 0.05], fR: [-0.27, 0.04, 0.02] });
 const K = { // 關鍵影格動畫 [秒, 姿勢]
   pitch: [[0, set], [0.38, P({ hip: [0, 0.66, -0.04], hr: [0, -1.35, 0], cr: [-0.08, -0.1, 0], hd: [0, 1.35, 0], hL: [-0.12, 1.08, 0.26], hR: [-0.18, 1.06, 0.13], fL: [-0.02, 0.62, 0.26], fR: [0, 0.04, -0.05] })], [0.62, P({ hip: [0, 0.6, 0.02], hr: [0, -1.4, 0], cr: [-0.12, -0.1, 0.1], hd: [0, 1.4, 0], hL: [0.05, 1.05, 0.42], hR: [-0.2, 0.72, -0.4], fL: [0.05, 0.3, 0.44], fR: [0, 0.04, -0.1] })], [0.9, P({ hip: [0, 0.46, 0.42], hr: [0, -0.85, 0], cr: [-0.18, -0.45, 0], hd: [0, 1.2, 0], hL: [0.16, 1.02, 0.95], hR: [-0.3, 1.18, -0.02], fL: [0.05, 0.04, 0.95], fR: [-0.02, 0.05, -0.22] })], [1.08, P({ hip: [0, 0.46, 0.62], hr: [0.15, 0.15, 0], cr: [0.35, 0.3, 0.12], hd: [-0.3, -0.35, 0], hL: [0.32, 0.86, 0.66], hR: [-0.31, 1.41, 0.99], fL: [0.05, 0.04, 0.95], fR: [-0.12, 0.12, -0.2] })], [1.28, P({ hip: [0, 0.47, 0.72], hr: [0.3, 0.55, 0], cr: [0.75, 0.4, 0], hd: [-0.75, -0.7, 0], hL: [0.42, 0.72, 0.52], hR: [0.26, 0.46, 1.1], fL: [0.05, 0.04, 0.95], fR: [-0.26, 0.42, 0.12] })], [1.65, P({ hip: [0, 0.52, 0.8], cr: [0.4, 0, 0], hd: [-0.35, 0, 0], hL: [0.24, 0.66, 1.15], hR: [-0.24, 0.6, 1.15], fL: [0.22, 0.04, 0.9], fR: [-0.24, 0.04, 0.8] })]],
   swing: [[0, stance], [0.06, P({ hip: [0.02, 0.55, 0], hr: [0, 0.3, 0], cr: [0.2, -0.1, 0], hd: [0, 0.4, 0], fL: [0.42, 0.04, 0.02], fR: [-0.28, 0.04, 0], bat: [-0.1, 1.02, 0.27, -0.85, 0.35, -0.2] })], [0.14, P({ hip: [0.08, 0.54, 0], hr: [0, 1.0, 0], cr: [0.16, 0.15, -0.1], hd: [0.25, -0.75, 0], fL: [0.42, 0.04, 0.02], fR: [-0.26, 0.07, 0.02], bat: [0.26, 0.95, 0.22, 0.08, -0.12, 0.98] })], [0.23, P({ hip: [0.1, 0.55, 0], hr: [0, 1.5, 0], cr: [0.05, 0.5, -0.1], hd: [0.1, -1.2, 0], fL: [0.42, 0.04, 0.02], fR: [-0.24, 0.1, 0.05], bat: [0.35, 1.07, 0.03, 0.92, 0.2, -0.25] })], [0.38, P({ hip: [0.1, 0.57, 0], hr: [0, 1.7, 0], cr: [-0.12, 0.75, 0], hd: [0, -1.3, 0], fL: [0.42, 0.04, 0.02], fR: [-0.2, 0.1, 0.08], bat: [0.33, 1.24, -0.13, -0.35, 0.35, -0.9] })], [0.9, P({ hip: [0.06, 0.6, 0], hr: [0, 1.3, 0], cr: [0, 0.4, 0], hd: [0, -0.5, 0], fL: [0.36, 0.04, 0.02], fR: [-0.18, 0.05, 0.1], bat: [0.36, 0.95, 0.1, 0.5, -0.3, -0.6] })]],
@@ -196,10 +221,25 @@ const K = { // 關鍵影格動畫 [秒, 姿勢]
   jump: [[0, P({ hip: [0, 0.4, 0], cr: [0.34, 0, 0], hd: [-0.5, 0, 0], hL: [0.3, 0.62, -0.02], hR: [-0.34, 0.56, -0.08], fL: [0.18, 0.04, 0.02], fR: [-0.18, 0.04, -0.02] })], [0.08, P({ hip: [0, 0.68, 0], cr: [0.02, 0, 0.04], hd: [-0.55, 0, 0], hL: [0.22, 1.35, 0.3], hR: [-0.36, 0.95, 0.12], fL: [0.17, 0.09, 0], fR: [-0.17, 0.08, -0.02] })], [0.19, P({ hip: [0, 1.06, 0], cr: [-0.1, 0, 0.12], hd: [-0.5, 0, 0], hL: [0.13, 2.08, 0.18], hR: [-0.4, 1.28, 0.06], fL: [0.15, 0.42, -0.12], fR: [-0.13, 0.5, -0.2] })], [0.3, P({ hip: [0, 1.17, 0], cr: [-0.08, 0, 0.17], hd: [-0.5, 0, 0], hL: [0.12, 2.22, 0.13], hR: [-0.42, 1.36, 0.02], fL: [0.15, 0.56, -0.16], fR: [-0.13, 0.7, -0.26] })], [0.41, P({ hip: [0, 1.04, 0], cr: [0.02, 0, 0.12], hd: [-0.4, 0, 0], hL: [0.13, 2.0, 0.2], hR: [-0.42, 1.24, 0.06], fL: [0.17, 0.44, -0.06], fR: [-0.16, 0.5, -0.12] })], [0.53, P({ hip: [0, 0.64, 0], cr: [0.18, 0, 0.03], hd: [-0.25, 0, 0], hL: [0.18, 1.4, 0.34], hR: [-0.4, 0.92, 0.14], fL: [0.2, 0.05, 0.05], fR: [-0.2, 0.06, 0] })], [0.64, P({ hip: [0, 0.43, -0.02], cr: [0.42, 0, 0], hd: [-0.35, 0, 0], hL: [0.2, 0.98, 0.42], hR: [-0.36, 0.62, 0.16], fL: [0.21, 0.04, 0.06], fR: [-0.21, 0.04, 0] })], [0.95, P({ hip: [0, 0.62, 0], hL: [0.3, 1.58, 0.14], hR: [-0.33, 0.7, 0.08], fL: [0.17, 0.04, 0.03], fR: [-0.17, 0.04, 0] })]],
   slide: [[0, P({ hip: [0, 0.4, 0], cr: [-0.3, 0, 0] })], [0.14, P({ hip: [0, 0.17, -0.1], hr: [-0.95, 0, 0], cr: [0.15, 0, 0], hd: [0.75, 0, 0], hL: [0.42, 0.72, -0.35], hR: [-0.44, 0.62, -0.4], fL: [0.08, 0.12, 0.5], fR: [-0.06, 0.1, 0.18] })]],
   mitt: [[0, crouch], [0.08, crouch], [0.5, P({ hip: [0, 0.52, 0], cr: [0.12, 0, 0], hL: [0.05, 0.95, 0.35], hR: [-0.1, 0.95, 0.3], fL: [0.24, 0.04, 0.06], fR: [-0.24, 0.04, 0.06] })], [0.75, P({ hip: [0, 0.58, 0], hr: [0, 0.2, 0], cr: [0.2, 0.2, 0], hL: [0.35, 0.8, 0.1], hR: [-0.14, 1.12, 0.52], fL: [0.2, 0.04, 0.2], fR: [-0.22, 0.04, -0.05] })], [1.3, crouch]],
+  // 裁判手勢
+  u_stand: [[0, P({ hL: [0.31, 0.66, 0.1], hR: [-0.31, 0.66, 0.1], fL: [0.17, 0.04, 0.02], fR: [-0.17, 0.04, 0.02] })]],
+  u_ready: [[0, P({ hip: [0, 0.54, -0.05], cr: [0.42, 0, 0], hd: [-0.36, 0, 0], hL: [0.25, 0.42, 0.24], hR: [-0.25, 0.42, 0.24], fL: [0.25, 0.04, 0.03], fR: [-0.25, 0.04, 0.03] })]],
+  u_plate: [[0, P({ hip: [0, 0.45, -0.08], cr: [0.5, 0, 0], hd: [-0.42, 0, 0], hL: [0.27, 0.42, 0.26], hR: [-0.27, 0.42, 0.26], fL: [0.27, 0.04, 0.1], fR: [-0.27, 0.04, -0.06] })]],
+  u_strike: [[0, UP0], [0.14, P({ hip: [0, 0.6, 0], cr: [0.05, -0.25, 0], hd: [0, 0.2, 0], hL: [0.3, 0.72, 0.16], hR: [-0.3, 1.12, 0.26], fL: [0.2, 0.04, 0.06], fR: [-0.2, 0.04, -0.04] })], [0.26, P({ hip: [0, 0.6, 0], cr: [0.08, 0.35, 0], hd: [0, -0.3, 0], hL: [0.3, 0.72, 0.16], hR: [-0.42, 1.02, 0.52], fL: [0.2, 0.04, 0.06], fR: [-0.2, 0.04, -0.04] })], [0.8, P({ hip: [0, 0.6, 0], cr: [0.08, 0.3, 0], hd: [0, -0.25, 0], hL: [0.3, 0.72, 0.16], hR: [-0.42, 1, 0.5], fL: [0.2, 0.04, 0.06], fR: [-0.2, 0.04, -0.04] })], [1.05, P({})]],
+  u_k: [[0, UP0], [0.2, P({ hip: [0, 0.56, 0], cr: [0.2, 0.45, 0], hd: [0, -0.3, 0], hL: [0.34, 0.8, 0.2], hR: [-0.12, 1.0, 0.52], fL: [0.24, 0.04, 0.12], fR: [-0.2, 0.04, -0.1] })], [0.38, P({ hip: [0, 0.58, -0.04], cr: [-0.12, -0.65, 0], hd: [0, 0.5, 0], hL: [0.38, 0.98, 0.34], hR: [-0.46, 1.08, -0.1], fL: [0.24, 0.24, 0.24], fR: [-0.14, 0.04, -0.08] })], [0.56, P({ hip: [0, 0.52, 0.03], cr: [0.22, 0.3, 0], hd: [-0.1, -0.2, 0], hL: [0.36, 0.72, 0.1], hR: [-0.36, 0.92, 0.5], fL: [0.26, 0.04, 0.24], fR: [-0.18, 0.04, -0.12] })], [1.25, P({ hip: [0, 0.54, 0.02], cr: [0.18, 0.25, 0], hd: [-0.08, -0.2, 0], hL: [0.36, 0.72, 0.1], hR: [-0.36, 0.92, 0.48], fL: [0.26, 0.04, 0.22], fR: [-0.18, 0.04, -0.12] })], [1.5, P({})]],
+  u_out: [[0, UP0], [0.16, P({ hip: [0, 0.62, 0], cr: [-0.08, -0.2, 0], hd: [0, 0.15, 0], hL: [0.3, 0.74, 0.16], hR: [-0.38, 1.42, 0.12], fL: [0.2, 0.04, 0.06], fR: [-0.2, 0.04, -0.05] })], [0.3, P({ hip: [0, 0.55, 0], cr: [0.22, 0.2, 0], hd: [-0.15, -0.15, 0], hL: [0.3, 0.74, 0.16], hR: [-0.38, 0.98, 0.42], fL: [0.22, 0.04, 0.1], fR: [-0.2, 0.04, -0.08] })], [0.42, P({ hip: [0, 0.58, 0], cr: [0.12, 0.12, 0], hd: [-0.08, -0.1, 0], hL: [0.3, 0.74, 0.16], hR: [-0.38, 1.14, 0.38], fL: [0.22, 0.04, 0.1], fR: [-0.2, 0.04, -0.08] })], [1.15, P({ hip: [0, 0.59, 0], cr: [0.1, 0.1, 0], hd: [-0.08, -0.1, 0], hL: [0.3, 0.74, 0.16], hR: [-0.38, 1.12, 0.38], fL: [0.22, 0.04, 0.1], fR: [-0.2, 0.04, -0.08] })], [1.4, P({})]],
+  u_safe: [[0, UP0], [0.15, SAFE0], [0.32, SAFE1], [0.62, SAFE1], [0.76, SAFE0], [0.92, SAFE1], [1.4, SAFE1], [1.65, P({})]],
+  u_foul: [[0, UP0], [0.22, P({ cr: [-0.05, 0, 0], hd: [-0.1, 0, 0], hL: [0.42, 1.5, 0.12], hR: [-0.42, 1.5, 0.12], fL: [0.19, 0.04, 0.03], fR: [-0.19, 0.04, 0.03] })], [1.1, P({ cr: [-0.05, 0, 0], hd: [-0.1, 0, 0], hL: [0.42, 1.52, 0.12], hR: [-0.42, 1.52, 0.12], fL: [0.19, 0.04, 0.03], fR: [-0.19, 0.04, 0.03] })], [1.35, P({})]],
+  u_hr: [[0, UP0], ...Array.from({ length: 17 }, (_, i) => [0.2 + i * 0.13, P({ cr: [-0.06, 0, 0], hd: [-0.2, 0, 0], hL: [0.3, 0.74, 0.16], hR: [-0.4 + Math.cos(i * Math.PI / 2) * 0.09, 1.58, 0.06 + Math.sin(i * Math.PI / 2) * 0.09], fL: [0.19, 0.04, 0.03], fR: [-0.19, 0.04, 0.03] })]), [2.6, P({})]],
+  u_point: [[0, UP0], [0.2, P({ cr: [0.04, 0.4, 0], hd: [0, -0.1, 0], hL: [0.3, 0.72, 0.12], hR: [-0.4, 1.02, 0.52], fL: [0.2, 0.04, 0.05], fR: [-0.2, 0.04, -0.03] })], [0.95, P({ cr: [0.04, 0.4, 0], hd: [0, -0.1, 0], hL: [0.3, 0.72, 0.12], hR: [-0.4, 1.02, 0.52], fL: [0.2, 0.04, 0.05], fR: [-0.2, 0.04, -0.03] })], [1.2, P({})]],
+  u_head: [[0, UP0], [0.16, P({ cr: [0.06, 0, 0], hd: [0.08, 0, 0.06], hL: [0.42, 1.2, 0.08], hR: [-0.3, 0.74, 0.18], fL: [0.18, 0.04, 0.03], fR: [-0.18, 0.04, 0.03] })]],
+  u_box: [[0, UP0], ...[[0.2, 0.1, 1.3], [0.42, 0.44, 1.3], [0.64, 0.44, 0.88], [0.86, 0.12, 0.88], [1.08, 0.1, 1.3], [1.3, 0.44, 1.3], [1.52, 0.44, 0.88], [1.74, 0.12, 0.88]].map(([t, x, y]) => [t, P({ hL: [x, y, 0.46], hR: [-x, y, 0.46], fL: [0.19, 0.04, 0.03], fR: [-0.19, 0.04, 0.03] })]), [2, P({})]],
   out: [[0, stand], [0.35, P({ hip: [0, 0.6, 0], cr: [0.35, 0, 0], hd: [0.4, 0, 0], hL: [0.27, 0.72, 0.02], hR: [-0.27, 0.72, 0.02] })]],
 };
+// 出招動作：在 Blender 裡擺好姿勢後匯出（art/blender/cast_poses.py）
+for (const [id, L] of Object.entries(castClips)) K['cast_' + id] = L.map(([t, p]) => [t, P(p)]);
 export const POSES = { K, stance, set };
-export const ANIMS = [...Object.keys(K), "run", "trot", "cheer", "lead", "stance", "load", "hold", "ready", "idle", "crouch", "set", "stand", "dance", ...Object.keys(CELE).map(k => "ce_" + k)];
+export const ANIMS = [...Object.keys(K), "run", "trot", "cheer", "lead", "stance", "load", "hold", "ready", "idle", "crouch", "set", "stand", "dance", "salute", "talk", "listen", ...Object.keys(CELE).map(k => "ce_" + k)];
 const lerp = (a, b, t) => a + (b - a) * t;
 function blend(a, b, t, out) { for (const k of ['hip', 'hr', 'cr', 'hd', 'hL', 'hR', 'fL', 'fR']) for (let i = 0; i < 3; i++) out[k][i] = lerp(a[k][i], b[k][i], t); const x = a.bat || b.bat; if (x) { out.bat ||= [0, 0, 0, 0, 0, 0]; const p = a.bat || b.bat, q = b.bat || a.bat; for (let i = 0; i < 6; i++) out.bat[i] = lerp(p[i], q[i], t); } else out.bat = null; out.bunt = (t > 0.5 ? b : a).bunt; return out; }
 const fresh = () => { const o = {}; for (const k of ['hip', 'hr', 'cr', 'hd', 'hL', 'hR', 'fL', 'fR']) o[k] = [0, 0, 0]; o.bat = null; return o; };
@@ -252,6 +292,8 @@ function samplePose(a, t, c, out) {
     case 'set': blend(set, set, 0, out); out.hip[1] += breathe * 0.7; return out;
     case 'walk': { samplePose('run', t * 0.5, c, out); out.cr[0] = 0.04; out.hd[0] = -0.05; out.hip[1] = 0.62; for (const f of [out.fL, out.fR]) f[1] = 0.04 + (f[1] - 0.05) * 0.5; for (const h of [out.hL, out.hR]) { h[1] = 0.7; h[2] *= 0.6; } return out; }
     case 'talk': { blend(stand, stand, 0, out); const p = Math.sin(t * 5.3), q = Math.sin(t * 3.1 + 1); out.hL = [0.3, 1.0 + p * 0.1, 0.36]; out.hR = [-0.3, 0.98 + q * 0.14, 0.34]; out.hd = [0.05 + Math.sin(t * 6) * 0.07, q * 0.12, 0]; out.cr = [0.12, q * 0.08, 0]; out.hip[1] += breathe; return out; }
+    case 'listen': { blend(stand, stand, 0, out); const n = Math.sin(t * 1.7 + c.seed), k = Math.max(0, Math.sin(t * 0.9)) ** 6; out.hL = [0.19, 0.985, 0.36]; out.hR = [-0.19, 0.985, 0.36]; out.cr[0] = 0.05; out.hd = [0.04 + k * Math.sin(t * 9) * 0.12, n * 0.05, 0]; out.hip[1] += breathe; return out; }
+    case 'salute': { blend(stand, stand, 0, out); out.hR = [0.085, 1.0, 0.262]; out.hd = [-0.1, 0, 0]; out.fL = [0.12, 0.04, 0]; out.fR = [-0.12, 0.04, 0]; out.hip[1] += breathe * 0.8; return out; }
     case 'dance': return dance(t, c, out);
     case 'stand': blend(stand, stand, 0, out); out.hip[1] += breathe; return out;
     default: if (typeof a !== 'string') return blend(a, a, 0, out); return K[a] ? track(K[a], t, out) : blend(stand, stand, 0, out);
@@ -272,11 +314,11 @@ function ik(up, lo, len, target, pole) {
 // 軀幹、骨盆、頭各用一個橢球近似（胸骨座標），手肘與手若落在裡面就推到表面
 const HC = V(0, 0.215, -0.01), TC = V(0, 0.17, 0), HP = V(0, 0.44, 0), hqi = new THREE.Quaternion(), hipC = V(), w1 = V(), w2 = V(), w3 = V(), w4 = V(), w5 = V(), w6 = V(), wS = V();
 class Hull {
-  constructor(role, w) { this.T = V(0.2146 * w, 0.288, 0.1702 * w + (role === 'c' ? 0.035 : 0)); this.P = V(0.209 * w, 0.145, 0.182 * w); this.H = role === 'd' ? V(0.285, 0.285, 0.285) : V(0.275, 0.285, 0.275); if (role === 'd') this.P.set(0.3 * w, 0.14, 0.28 * w); }
+  constructor(role, w, look = {}) { this.X = []; if (role !== 'd') { if (look.beard >= 4) this.X.push([V(0, look.beard === 5 ? 0 : 0.035, 0.12), V(0.15, look.beard === 5 ? 0.13 : 0.085, 0.115)]); } this.T = V(0.2146 * w, 0.288, 0.1702 * w + (role === 'c' ? 0.035 : 0)); this.P = V(0.209 * w, 0.145, 0.182 * w + (look.belly || 0) * 0.02); this.H = role === 'd' ? V(0.285, 0.285, 0.285) : V(0.275, 0.285, 0.275); if (role === 'd') this.P.set(0.3 * w, 0.14, 0.28 * w); }
   pose(ch, hd) { this.hd = hd; hqi.copy(hd.quaternion).invert(); hipC.set(0, -0.1, 0).applyQuaternion(q2.copy(ch.quaternion).invert()); }
-  depth(p, r) { const f = (q, R) => { const l = Math.hypot(q.x / (R.x + r), q.y / (R.y + r), q.z / (R.z + r)); return l >= 1 ? 0 : (1 - l) * (Math.min(R.x, R.z) + r); }; return Math.max(f(w1.subVectors(p, TC), this.T), f(w1.subVectors(p, hipC), this.P), f(w1.subVectors(p, HP).applyQuaternion(hqi).sub(HC), this.H)); }
+  depth(p, r) { const f = (q, R) => { const l = Math.hypot(q.x / (R.x + r), q.y / (R.y + r), q.z / (R.z + r)); return l >= 1 ? 0 : (1 - l) * (Math.min(R.x, R.z) + r); }; let x = 0; for (const [c, R] of this.X) x = Math.max(x, f(w1.subVectors(p, HP).applyQuaternion(hqi).sub(c), R)); return Math.max(x, f(w1.subVectors(p, TC), this.T), f(w1.subVectors(p, hipC), this.P), f(w1.subVectors(p, HP).applyQuaternion(hqi).sub(HC), this.H)); }
   push(p, r) { // 沿橢球放射方向推出；兩次迭代處理頭頸交界
-    for (let i = 0; i < 3; i++) for (const [c, R, h] of [[TC, this.T], [hipC, this.P], [HC, this.H, 1]]) { w1.copy(p); if (h) w1.sub(HP).applyQuaternion(hqi); w1.sub(c); w2.set(w1.x / (R.x + r), w1.y / (R.y + r), w1.z / (R.z + r)); const l = w2.length(); if (l >= 1) continue; if (l < 0.05) w1.set(0, 0, 0.05); w1.multiplyScalar(1.001 / Math.max(l, 0.05)).add(c); if (h) w1.applyQuaternion(this.hd.quaternion).add(HP); p.copy(w1); }
+    for (let i = 0; i < 3; i++) for (const [c, R, h] of [[TC, this.T], [hipC, this.P], [HC, this.H, 1], ...this.X.map(q => [...q, 1])]) { w1.copy(p); if (h) w1.sub(HP).applyQuaternion(hqi); w1.sub(c); w2.set(w1.x / (R.x + r), w1.y / (R.y + r), w1.z / (R.z + r)); const l = w2.length(); if (l >= 1) continue; if (l < 0.05) w1.set(0, 0, 0.05); w1.multiplyScalar(1.001 / Math.max(l, 0.05)).add(c); if (h) w1.applyQuaternion(this.hd.quaternion).add(HP); p.copy(w1); }
     return p;
   }
 }
@@ -288,16 +330,21 @@ function arm(up, lo, target, pole, hull, st, i) {
   st[i] = st.on ? st[i] + (best - st[i]) * (st.k ?? 0.6) : best; w5.copy(w4).applyAxisAngle(n, st[i]); ik(up, lo, ARM, target, w5);
 }
 
+// 依球員真實特徵決定外型：身高、體重、膚色、髮色、鬍子、髮型、眼鏡、臉長（src/data/looks.json）
+export function looksOf(p) {
+  const h = hash(p.id + 'x'), q = LOOKS.p[p.id] || [182, 86, 4 + (h % 4), h % 3, (h >>> 4) % 5, 0, 0, 5], [cm, kg, sk, hr, beard, cut, glass, ar] = q, bmi = kg / (cm / 100) ** 2, c = (v, a, b) => Math.min(b, Math.max(a, v));
+  return { skin: LOOKS.skin[sk], hair: LOOKS.hair[hr], beard, cut, glass, tall: c(1 + (cm - 184) * 0.0052, 0.92, 1.085), wide: c(0.985 + (bmi - 26) * 0.021, 0.9, 1.13), belly: c((bmi - 28.5) / 5, 0, 1), face: c((bmi - 25.5) / 7 - Math.max(0, cm - 186) * 0.022 + (4.5 - ar) * 0.05, -0.35, 1), chin: c((ar - 4.5) / 4.5, -0.6, 1), nose: (h >>> 6) % 4, iris: LOOKS.p[p.id] && p.id[0] === 'm' && sk < 7 ? ['#4a2c1a', '#5b3420', '#46603f', '#3d5a78', '#5a4a2c'][(h >>> 15) % 5] : ['#35241a', '#4a2c1a', '#2b1b13'][(h >>> 15) % 3], eye: [0, 1, 0, 2, 0, 1][(h >>> 9) % 6], bw: 0.85 + ((h >>> 12) % 5) * 0.14 };
+}
 export class Character {
-  constructor(player, team, { role, home }) {
+  constructor(player, team, { role, home, fierce = false }) {
     this.player = player; this.role = role; const h = hash(player.id), pick = (a, s) => a[(h >>> s) % a.length], pool = team.league === 'MLB' || player.id[0] === 'm' ? SKIN.m : SKIN.a;
     this.lefty = role === 'b' || role === 'd' ? false : player.throws === 'L'; this.seed = (h % 628) / 100;
-    const pw = player.r.pow; this.look = { skin: pick(pool, 3), hair: pick(HAIR, 7), wide: role === 'd' ? 0.84 : player.p ? 0.98 : 0.93 + Math.max(0, pw - 45) * 0.0042, iris: role === 'd' ? pick(['#5b3420', '#7a4a24', '#3f2a1c'], 4) : pick(['#4a2c1a', '#5b3420', '#35241a', '#46603f', '#3d5a78'].slice(0, pool === SKIN.m ? 5 : 3), 4), black: (h >>> 10) % 3 === 0, jaw: (h >>> 14) % 2, guard: (h >>> 16) % 3 !== 0, shoe: (h >>> 18) % 2, tail: h % 3, brow: 0.12 + ((h >>> 5) % 10) * 0.025, mouth: (h >>> 9) % 3, beard: (h >>> 11) % 5 === 0, stache: (h >>> 13) % 7 === 0, long: (h >>> 15) % 6 === 0, under: (h >>> 17) % 3 === 0, socks: (h >>> 19) % 2 === 0, batG: (h >>> 21) % 2, glove: pick(['#9a5b28', '#b8772f', '#5b3a22', '#c0452f', '#2d2a2a'], 8), bat: pick(['#d9a861', '#2a2320', '#a4502c', '#e3c48d'], 12) };
+    const pw = player.r.pow; this.look = { skin: pick(pool, 3), hair: pick(HAIR, 7), wide: 0.84, iris: role === 'd' ? pick(['#5b3420', '#7a4a24', '#3f2a1c'], 4) : pick(['#4a2c1a', '#5b3420', '#35241a', '#46603f', '#3d5a78'].slice(0, pool === SKIN.m ? 5 : 3), 4), black: (h >>> 10) % 3 === 0, jaw: (h >>> 14) % 2, fierce, guard: (h >>> 16) % 3 !== 0, shoe: (h >>> 18) % 2, tail: h % 3, brow: 0.12 + ((h >>> 5) % 10) * 0.025, mouth: (h >>> 9) % 3, under: (h >>> 17) % 3 === 0, socks: (h >>> 19) % 2 === 0, batG: (h >>> 21) % 2, glove: pick(['#9a5b28', '#b8772f', '#5b3a22', '#c0452f', '#2d2a2a'], 8), bat: pick(['#d9a861', '#2a2320', '#a4502c', '#e3c48d'], 12) }; if (role !== 'd') Object.assign(this.look, looksOf(player), player.look);
     this.group = new THREE.Group(); this.bones = BIND.map((_, i) => { const b = new THREE.Bone(); return b; });
     PARENT.forEach((p, i) => { if (p >= 0) { this.bones[p].add(this.bones[i]); this.bones[i].position.subVectors(BIND[i], BIND[p]); } else this.bones[i].position.copy(BIND[i]); });
-    const roots = new THREE.Group(); roots.add(this.bones[0], this.bones[13]); this.body = roots; this.group.add(roots); this.scale = 1.12 + (((h >>> 23) % 9) - 4) * 0.012; roots.scale.setScalar(this.scale);
+    const roots = new THREE.Group(); roots.add(this.bones[0], this.bones[13]); this.body = roots; this.group.add(roots); this.scale = 1.12 * (this.look.tall || 1 + (((h >>> 23) % 9) - 4) * 0.01); roots.scale.setScalar(this.scale);
     const inv = BIND.map(p => new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z)); const skel = new THREE.Skeleton(this.bones, inv);
-    this.spec = { colors: team.colors, role, look: this.look, lefty: this.lefty, home }; this.geos = {}; const geo = this.detail(role === 'd'); this.hull = new Hull(role, this.look.wide); this.sw = [0, 0];
+    this.spec = { colors: player.suit || team.colors, role, look: this.look, lefty: this.lefty, home }; this.geos = {}; const geo = this.detail(role === 'd'); this.hull = new Hull(role, this.look.wide, this.look); this.sw = [0, 0];
     this.mesh = new THREE.SkinnedMesh(geo, bodyMat); this.line = new THREE.SkinnedMesh(geo, lineMat); for (const m of [this.mesh, this.line]) { m.frustumCulled = false; m.bind(skel, new THREE.Matrix4()); roots.add(m); }
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.tex = decal(player, team, home, role); const dm = new THREE.MeshStandardMaterial({ map: this.tex, transparent: true, roughness: 0.8, envMapIntensity: 0.5, polygonOffset: true, polygonOffsetFactor: -2 }); this.decal = new THREE.Mesh(getDecalGeo(), dm); if (role === 'f' || role === 'b' || role === 'r' || role === 'm') { this.crest = new THREE.Mesh(getCapGeo(), dm); if (role !== 'f' && role !== 'm') this.crest.scale.setScalar(1.035); this.bones[2].add(this.crest); } this.decal.scale.set(this.look.wide * 1.02, 1, this.look.wide * 1.02); this.bones[1].add(this.decal);
@@ -319,6 +366,7 @@ export class Character {
     hip.updateMatrix(); ch.updateMatrix(); m1.multiplyMatrices(hip.matrix, ch.matrix).invert(); m2.copy(hip.matrix).invert();
     let hL = v5.set(...p.hL), hR = v6.set(...p.hR);
     if (p.bat && this.role === 'b') { const b = B0[13], d = v7.set(p.bat[3], p.bat[4], p.bat[5]).normalize(); b.position.set(p.bat[0], p.bat[1], p.bat[2]); b.quaternion.setFromUnitVectors(UP, d); this.clearBat(b.position, d, p.bunt ? 0.42 : 0.13, m1, hip, ch); const lowIsL = !mir; const a = v5.copy(b.position), e = v6.copy(b.position).addScaledVector(d, p.bunt ? 0.42 : 0.13); if (!lowIsL) { v8.copy(a); a.copy(e); e.copy(v8); } hL = a; hR = e; b.visible = true; b.scale.setScalar(1); }
+    else if (this.role === 'b' && s.anim.startsWith('cast_')) { const b = B0[13], h = mir ? hL : hR, k = mir ? 1 : -1, d = v7.set(h.x - k * 0.2, h.y - 0.95, h.z).normalize(); d.y += 0.75; d.z += 0.12; d.normalize(); b.position.copy(h); b.quaternion.setFromUnitVectors(UP, d); b.visible = true; b.scale.setScalar(1); } // 出招時單手握棒
     else B0[13].scale.setScalar(0.0001);
     // 接球時手套提早伸向球，接到後慢慢收回；位移量做平滑，不會一格就跳過去
     { const ro = (this.ro ||= V()), kd = s.dt ?? dt, g = this.lefty ? hR : hL, want = v9.set(0, 0, 0); let on = false;

@@ -1,0 +1,15 @@
+// 天氣、裁判判決與賽前典禮的規則測試
+import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
+import { flyPath } from '../src/engine/flight.js'; import { makeWeather, WEATHER, WX_CHOICES } from '../src/engine/weather.js'; import { Match, DT, makeRng } from '../src/engine/match.js'; import { autoLineup } from '../src/ui/lineup.js'; import { isIndoor, STADIUM_THEMES } from '../src/render/stadium.js'; import { ANTHEM, anthemOf } from '../src/music.js'; import { script, teamPower } from '../src/pregame.js';
+const W = (kind, a, v) => { const w = makeWeather(kind, () => 0.5); return Object.assign(w, { a, v, x: Math.sin(a) * v, z: -Math.cos(a) * v }); }, far = (v0, env) => { const P = flyPath({ x: 0, y: 1, z: 0 }, v0, { spin: 1, batted: true, env }); const p = P.pts; let i = 0; while (i + 5 < p.length && p[i + 1] > 0.08) i += 3; return Math.hypot(p[i], p[i + 2]); };
+const last = (v0, env) => { const P = flyPath({ x: 0, y: 0.6, z: 0 }, v0, { spin: 0, batted: true, env }); return Math.hypot(P.pts.at(-3), P.pts.at(-1)); };
+const fly = [0, 21, -32], hop = [0, -2, -26], calm = far(fly, null), out = far(fly, W('gale', 0, 10)), back = far(fly, W('gale', Math.PI, 10)); assert.ok(out > calm + 3 && out < calm + 22, `順風 ${calm} → ${out}`); assert.ok(back < calm - 3 && back > calm - 22, `逆風 ${calm} → ${back}`);
+assert.equal(far(fly, null), far(fly, undefined)); assert.ok(last(hop, W('rain', 0, 0)) < last(hop, null) * 0.95 && last(hop, W('snow', 0, 0)) < last(hop, W('rain', 0, 0)), '雨雪要讓滾地球變短');
+const side = flyPath({ x: 0, y: 1, z: 0 }, fly, { spin: 1, batted: true, env: W('gale', Math.PI / 2, 10) }); assert.ok(side.pts[3 * Math.min(side.pts.length / 3 - 1, 200)] > 1, '側風要把球吹偏');
+for (const [k] of WX_CHOICES) for (let i = 0; i < 40; i++) { const w = makeWeather(k, makeRng(i + 1)); assert.ok(WEATHER[w.kind] && w.v >= 0 && w.v < 12 && w.dir && (k === 'auto' || w.kind === k)); }
+assert.equal(new Set(STADIUM_THEMES.map(t => t.name)).size, 8); for (const t of STADIUM_THEMES) assert.equal(isIndoor(t.id), !!t.indoor);
+for (const id of Object.keys(ANTHEM)) { const A = anthemOf(id); assert.ok(A.sec > 20 && A.sec < 45 && A.on.size > 25 && [...A.on.values()].every(e => e[1] > 40 && e[1] < 90 && e[2] > 0), id); }
+const teams = JSON.parse(readFileSync(new URL('../src/data/teams.json', import.meta.url))).teams;
+for (const k of ['rain', 'snow', 'gale']) { const m = new Match({ away: autoLineup(teams[3]), home: autoLineup(teams[20]), innings: 3, rng: makeRng(5), weather: makeWeather(k, makeRng(3)) }); let near = 0, n = 0; m.on(e => { if (e.k === 'near') near++; }); while (!m.over && n++ < 3e6) m.step(DT); assert.ok(m.over, `${k} 要能打完`); }
+for (const t of teams) { const m = new Match({ away: autoLineup(t), home: autoLineup(teams[0]), weather: makeWeather('auto', makeRng(teams.indexOf(t))) }); const L = script(m, '測試球場', true); assert.ok(L.length === 5 && L.every(l => l.t.length > 6 && !/undefined|NaN/.test(l.t)), t.name); const P = teamPower(m.T[0]); assert.ok(Object.values(P).every(v => v > 20 && v < 110), t.name + JSON.stringify(P)); }
+console.log('天氣、球場、典禮：全部通過');

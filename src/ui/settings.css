@@ -1,0 +1,11 @@
+.st { display:grid; grid-template-columns:136px 1fr; gap:22px; align-items:start; color:#f8edcf; }
+.st-tabs { display:grid; gap:8px; } .st button { font:inherit; cursor:pointer; color:inherit; }
+.st-tab { min-height:48px; padding:8px 18px; text-align:left; border:0; border-radius:12px; background:#101e1f; font-size:19px; font-weight:900; } .st-tab:hover { background:#21403b; } .st-tab[aria-selected=true] { background:#ffad63; color:#1c1508; }
+.st-body { display:grid; grid-template-columns:1fr 1fr; gap:2px 32px; align-content:start; } .st-row { padding:10px 0 13px; border-bottom:2px dotted #45635a; } .st-row h3 { margin:0 0 7px; font-size:17px; font-weight:800; color:#ffad63; } .st-row p { margin:7px 0 0; font-size:15px; font-weight:500; color:#bfcec2; }
+.st-ops { display:flex; flex-wrap:wrap; gap:7px; } .st-op { min-height:42px; padding:6px 17px; background:#101e1f; border:2px solid #45635a; border-radius:21px; font-size:16.5px; font-weight:700; } .st-op:hover { border-color:#ffad63; } .st .st-op[aria-pressed=true], .st .st-tab[aria-selected=true] { background:#ffad63; color:#1c1508; } .st-op[aria-pressed=true] { border-color:#ffe0b8; } .st :is(button,input):focus-visible { outline:3px solid #fff; outline-offset:2px; }
+.st-rng { display:grid; grid-template-columns:1fr 46px; gap:12px; align-items:center; min-height:42px; } .st-rng input { width:100%; accent-color:#ffad63; } .st-rng output { font-size:18px; font-weight:800; text-align:right; }
+.pau .st { grid-column:1/-1; padding-top:12px; } .pau .st-body { min-height:300px; }
+#fps { position:fixed; right:10px; bottom:8px; z-index:30; padding:2px 9px; border-radius:9px; background:#101e1fc9; color:#f8edcf; font:700 15px/1.4 "Noto Sans TC",sans-serif; pointer-events:none; }
+@media (max-height:560px) { .st { grid-template-columns:104px 1fr; gap:14px; } .st-row { padding:6px 0 8px; } .st-row h3 { margin-bottom:4px; } .st-tab { min-height:44px; padding:5px 14px; } .pau .st { padding-top:4px; } .pau .st-body { min-height:0; } }
+@media (max-width:620px) { .st, .st-body { grid-template-columns:1fr; } .st-tabs { grid-template-columns:repeat(4,1fr); } .st-tab { text-align:center; padding:5px; } }
+.hud .st-op, .hud .st-tab { background:#101e1f; } .hud .st-op { border:2px solid #45635a; }

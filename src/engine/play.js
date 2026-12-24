@@ -52,7 +52,7 @@ export class Play {
 
   // ---- 擊球進場 ----
   hit(p0, v0, { bunt = false } = {}) {
-    this.path = flyPath(p0, v0, { spin: bunt ? 0 : 1, batted: true }); this.pi = 0; this.batted = true; this.bunt = bunt;
+    this.path = flyPath(p0, v0, { spin: bunt ? 0 : 1, batted: true, env: this.opts.env }); this.pi = 0; this.batted = true; this.bunt = bunt;
     this.ball.mode = 'free'; this.inAir = true; this.log.dist = this.path.dist; this.log.path = this.path;
     for (const f of this.F) f.react = (OF[f.pos] ? 0.5 : f.pos === 'P' ? 0.5 : f.pos === 'C' ? 0.6 : 0.42) - f.r.fld * 0.0014 + this.rng() * 0.08;
     if (this.opts.confuse) this.scatter(p0, this.opts.confuse);
@@ -117,7 +117,7 @@ export class Play {
   // yes=飛撲賭一把；no=放慢等彈跳，確實擋下
   gamble(yes) { const D = this.dive1; if (D?.st !== 'ask' || this.ball.mode !== 'free') return false; D.st = yes ? 'go' : 'no'; this.assign(); this.emit({ k: 'divepick', yes, pid: D.f.pid }); return true; }
 
-  free(p0, v0) { this.path = flyPath(p0, v0, { sec: 6 }); this.pi = 0; this.ball.mode = 'free'; this.holder = null; this.inAir = false; this.thr = null; this.assign(); }
+  free(p0, v0) { this.path = flyPath(p0, v0, { sec: 6, env: this.opts.env }); this.pi = 0; this.ball.mode = 'free'; this.holder = null; this.inAir = false; this.thr = null; this.assign(); }
 
   // ---- 守備分派 ----
   bestPlan(f) {
@@ -265,7 +265,7 @@ export class Play {
     if (Math.abs(d) < 1e-3) { r.s = r.goal; r.v = 0; if (r.s >= 4) this.touchHome(r); else this.setAnim(r, 'lead'); this.placeRunner(r); return; }
     r.v = Math.min(r.max, r.v + 13 * DT); const step = (r.v * DT) / BASE_LEN;
     if (Math.abs(d) <= step) {
-      r.s = r.goal; const b = Math.round(r.s);
+      const fwd = d > 0; r.s = r.goal; const b = Math.round(r.s); if (fwd && b > r.start) (this.arr ||= []).push({ r, b, t: this.t });
       if (b >= 4) this.touchHome(r);
       else if (b === 1 && r.start === 0 && r.v > 5) r.over = 1.0;
       else r.v = 0;
@@ -347,10 +347,10 @@ export class Play {
   }
   out(r, how, f) {
     if (r.out || this.outs >= 3) return; const force = how === '一壘刺殺' || how === '封殺' || (how === '觸殺' && r.start > 0 && !r.tag && r.s < r.start + 1 && this.forced(r)); r.out = true; this.outs++; this.setAnim(r, 'out');
-    this.log.outsBy.push({ pid: r.pid, how, pos: f?.pos, rp: r.rp, force, batterBefore1: r.start === 0 && r.s < 1, t: this.t }); this.emit({ k: 'out', pid: r.pid, how });
+    this.log.outsBy.push({ pid: r.pid, how, pos: f?.pos, rp: r.rp, force, batterBefore1: r.start === 0 && r.s < 1, t: this.t }); this.emit({ k: 'out', pid: r.pid, how }); if (how !== '接殺') { const back = how === '回壘不及' || r.goal < r.s, b = back ? Math.max(1, Math.floor(r.s + 1e-6)) : Math.min(4, Math.floor(r.s + 1e-6) + 1); this.emit({ k: 'near', out: true, base: b, pid: r.pid, d: (Math.abs(b - r.s) * BASE_LEN) / Math.max(4, r.v || 0) }); }
   }
   checkOuts() {
-    const h = this.holder; h.heldT += DT;
+    const h = this.holder; h.heldT += DT; this.nearSafe(h);
     for (const r of this.live()) {
       if (this.outs >= 3) return;
       const near = Math.round(r.s), onBase = Math.abs(r.s - near) < 1e-3 && (near > 0 || r.start === 0);
@@ -359,6 +359,10 @@ export class Play {
       if (!onBase && r.goal >= r.s && r.s < r.start + 1 && this.forced(r) && h.heldT > 0.02) { const b = r.start + 1, B = baseXZ(b); if (hyp(h.x - B.x, h.z - B.z) < 1.15 && !(r.start === 0 && this.log.caught)) { this.out(r, r.start === 0 ? '一壘刺殺' : '封殺', h); continue; } }
       if (!onBase && h.heldT > 0.07 && hyp(h.x - r.x, h.z - r.z) < 0.95) { this.setAnim(h, 'tag'); this.out(r, '觸殺', h); }
     }
+  }
+  // 跑者剛踩到壘包，球就到了：給裁判比安全用
+  nearSafe(h) {
+    if (!this.arr?.length || h.heldT < 0.02) return; for (const a of this.arr) { if (a.used || a.r.out || this.t - a.t > 1.1) continue; const B = baseXZ(a.b); if (hyp(h.x - B.x, h.z - B.z) < 1.15) { a.used = true; this.emit({ k: 'near', out: false, base: a.b, pid: a.r.pid, d: Math.max(0.01, this.t - a.t - 0.02) }); } }
   }
   // 持球者決策
   carry() {

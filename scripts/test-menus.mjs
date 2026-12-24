@@ -144,7 +144,7 @@ async function reproduce(menusURL, fixtureURL, selected) {
 }
 
 const skillsURL = moduleURL(await read('../src/engine/skills.js'));
-const menusURL = moduleURL(menus.replace("import './menus.css';", '').replace('./lineup.js', moduleURL(lineup)).replace('../engine/skills.js', skillsURL).replace('./skill-icons.js', moduleURL(await read('../src/ui/skill-icons.js'))).replace('../engine/signature.js', moduleURL((await read('../src/engine/signature.js')).replace('./skills.js', skillsURL))));
+const menusURL = moduleURL(menus.replace("import './menus.css';", '').replace('./lineup.js', moduleURL(lineup)).replace('./settings.js', moduleURL(await read('../src/ui/settings.js'))).replace('../engine/weather.js', moduleURL(await read('../src/engine/weather.js'))).replace('../engine/skills.js', skillsURL).replace('./skill-icons.js', moduleURL(await read('../src/ui/skill-icons.js'))).replace('../engine/signature.js', moduleURL((await read('../src/engine/signature.js')).replace('./skills.js', skillsURL))));
 const html = `<!doctype html><meta charset="utf-8"><output></output><script type="module">
 await (${reproduce})(${JSON.stringify(menusURL)}, ${JSON.stringify(moduleURL(fixture))}, ${JSON.stringify(process.argv.slice(2))});
 </script>`;

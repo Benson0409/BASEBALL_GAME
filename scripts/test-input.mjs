@@ -23,7 +23,7 @@ const view = {
 };
 const game = new Game(view, hud, noop);
 function start(userSide) {
-  game.start({ away, home, innings: 3, difficulty: 'pro', userSide });
+  game.start({ away, home, pregame: '', innings: 3, difficulty: 'pro', userSide });
   game.introT = 0;
   game.m.hold = false;
   return game.m;

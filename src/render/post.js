@@ -8,14 +8,14 @@ export class Post {
     const M = (fs, un) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: 'varying vec2 u;\n' + fs, uniforms: un, depthTest: false, depthWrite: false, toneMapped: false });
     this.copy = M('uniform sampler2D t; uniform vec2 px; void main(){ gl_FragColor = 0.25*(texture2D(t,u+px*vec2(-.5,-.5))+texture2D(t,u+px*vec2(.5,-.5))+texture2D(t,u+px*vec2(-.5,.5))+texture2D(t,u+px*vec2(.5,.5))); }', { t: { value: null }, px: { value: new THREE.Vector2() } });
     this.blur = M('uniform sampler2D t; uniform vec2 d; void main(){ vec4 c = texture2D(t,u)*.227; c += (texture2D(t,u+d*1.385)+texture2D(t,u-d*1.385))*.316; c += (texture2D(t,u+d*3.231)+texture2D(t,u-d*3.231))*.0705; gl_FragColor = c; }', { t: { value: null }, d: { value: new THREE.Vector2() } });
-    this.bright = M('uniform sampler2D t; void main(){ vec3 c = min(texture2D(t,u).rgb, vec3(4.)); float l = max(c.r,max(c.g,c.b)); gl_FragColor = vec4(c*smoothstep(.95,1.5,l),1.); }', { t: { value: null } });
+    this.bright = M('uniform sampler2D t; void main(){ vec3 c = min(texture2D(t,u).rgb, vec3(4.)); float l = max(c.r,max(c.g,c.b)); gl_FragColor = vec4(c*smoothstep(1.55,3.,l),1.); }', { t: { value: null } });
     this.final = M(`uniform sampler2D t, tb, tg, td; uniform vec4 foc; uniform vec2 nf; uniform float glow, sat; 
       float lin(float d){ return nf.x*nf.y/(nf.y-d*(nf.y-nf.x)); }
       void main(){ vec3 c = texture2D(t,u).rgb; if(foc.z>0.){ float z = lin(texture2D(td,u).r); c = mix(c, texture2D(tb,u).rgb, smoothstep(foc.x,foc.y,z)*foc.z); }
-        c += texture2D(tg,u).rgb*glow; vec3 k = max(c-.76,0.); c = min(c,.76)+k/(1.+k*2.6); // 亮部柔和收斂
+        c += texture2D(tg,u).rgb*glow; c *= .95; vec3 k = max(c-.62,0.); c = min(c,.62)+k/(1.+k*2.7); // 亮部柔和收斂
         float l = dot(c,vec3(.2126,.7152,.0722)); c = max(mix(vec3(l),c,sat),0.); c *= mix(vec3(.985,.995,1.03), vec3(1.02,1.,.975), smoothstep(.05,.7,l)); vec2 q = u-.5; c *= 1.-dot(q,q)*.34; gl_FragColor = vec4(c,1.);
         #include <colorspace_fragment>
-      }`, { t: { value: this.main.texture }, tb: { value: this.h1.texture }, tg: { value: this.q1.texture }, td: { value: this.main.depthTexture }, foc: { value: new THREE.Vector4(30, 50, 0, 0) }, nf: { value: new THREE.Vector2(0.1, 900) }, glow: { value: 0.32 }, sat: { value: 1.0 } });
+      }`, { t: { value: this.main.texture }, tb: { value: this.h1.texture }, tg: { value: this.q1.texture }, td: { value: this.main.depthTexture }, foc: { value: new THREE.Vector4(30, 50, 0, 0) }, nf: { value: new THREE.Vector2(0.1, 900) }, glow: { value: 0.06 }, sat: { value: 0.94 } });
   }
   size(w, h) { w = Math.max(4, Math.round(w)); h = Math.max(4, Math.round(h)); if (this.w === w && this.h === h) return; this.w = w; this.h = h; const a = w >> 1, b = h >> 1; this.main.setSize(w, h); this.h1.setSize(a, b); this.h2.setSize(a, b); this.q1.setSize(a >> 1, b >> 1); this.q2.setSize(a >> 1, b >> 1); }
   pass(m, to) { this.quad.material = m; this.r.setRenderTarget(to); this.r.render(this.sc, this.cam); }

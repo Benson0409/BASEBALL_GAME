@@ -2,6 +2,8 @@ import './menus.css';
 import { SKILLS } from '../engine/skills.js';
 import { ICON } from './skill-icons.js';
 import { signature } from '../engine/signature.js';
+import { settingsHTML } from './settings.js';
+import { WX_CHOICES } from '../engine/weather.js';
 import { allStarLineup, autoAllStar, autoLineup, validateLineup } from './lineup.js';
 
 const storageKey = 'bb.allstar.v1';
@@ -127,6 +129,14 @@ function skillIcon(id, { c, c2 }) {
   return icon;
 }
 
+let songApi = null; // 應援曲試聽，由 createMenus 傳入
+function songRow(player) {
+  if (!songApi) return null;
+  const on = () => songApi.previewing === player.id, b = el('button', 'mn-song-btn'), paint = () => { b.textContent = on() ? '停止' : '試聽'; b.setAttribute('aria-pressed', on()); };
+  b.type = 'button'; b.setAttribute('aria-label', `試聽 ${player.name} 的應援曲`); paint();
+  b.addEventListener('click', () => { songApi.unlock(); songApi.preview(player); paint(); if (on()) { const k = setInterval(() => { if (!b.isConnected || !on()) { clearInterval(k); paint(); if (!b.isConnected && on()) songApi.preview(null); } }, 300); } });
+  return el('div', 'mn-card-song', el('div', '', el('strong', '', '專屬應援曲'), el('span', '', songApi.songStyle(player))), b);
+}
 function playerCard(entry) {
   if (!entry) return el('section', 'mn-player-card mn-empty', '選擇球員以查看資料。');
   const { player, team } = entry;
@@ -148,8 +158,9 @@ function playerCard(entry) {
   );
   card.append(el('div', 'mn-card-sigs', ...Object.entries(signature(player)).map(([t, s]) => {
     const icon = skillIcon(s.id, s);
-    return el('div', 'mn-card-sig', icon, el('div', '', el('strong', '', s.zh, el('small', '', { p: '投球技', b: '打擊技', f: '守備技' }[t])), el('span', '', s.d), el('span', 'mn-sig-power', '★'.repeat(s.lv) + '☆'.repeat(5 - s.lv), ` 威力 ${Math.round(s.pw * 100)}%　能量 ${s.cost}`)));
+    return el('div', 'mn-card-sig', icon, el('div', '', el('strong', '', s.zh, el('small', '', { p: '投球技', b: '打擊技', f: '守備技' }[t])), el('span', '', s.d), el('span', 'mn-sig-power', '★'.repeat(s.lv) + '☆'.repeat(5 - s.lv), ` 威力 ${Math.round(s.pw * 100)}%　冷卻 ${s.cd} 球`)));
   })));
+  card.append(songRow(player) ?? '');
   if (player.p) {
     const { p } = player;
     card.append(el('div', 'mn-card-pitching', el('h3', '', '投球'),
@@ -248,7 +259,8 @@ function playerBrowser(entries, teams, onPick, { getPickState, label = '球員�
   return { node: el('section', 'mn-player-browser', heading, filters, list, pages), refresh };
 }
 
-export function createMenus(rootEl, { teams = [], themes = [], onStart, playSound, onReplayStop, portrait } = {}) {
+export function createMenus(rootEl, { teams = [], themes = [], onStart, playSound, onReplayStop, portrait, song, opts } = {}) {
+  songApi = song ?? null;
   portraitFn = portrait;
   const view = el('div', 'mn-root');
   view.hidden = true;
@@ -282,7 +294,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
   const selections = Object.fromEntries(['away', 'home'].map((side, index) => [side, {
     league: defaults[index]?.league ?? 'CPBL', ids: { [defaults[index]?.league]: defaults[index]?.id },
   }]));
-  const settings = { skills: false, userSide: 'home', innings: 3, difficulty: 'pro', theme: themes[0]?.id, fielding: 'auto', watch: false };
+  const settings = { skills: false, weather: 'auto', userSide: 'home', innings: 3, difficulty: opts?.get().diff ?? 'pro', theme: themes[0]?.id, fielding: opts?.get().fielding ?? 'auto', watch: false };
   const sideLabels = { away: '客隊', home: '主隊' };
   let gameLineups;
   let lineupSide = 'away';
@@ -336,7 +348,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
     const nav = el('nav', 'mn-title-nav',
       button('快速比賽', () => { settings.skills = false; showQuick(); }, { className: 'mn-primary' }),
       button('特殊能力大亂鬥', () => { settings.skills = true; showQuick(); }, { className: 'mn-skill' }),
-      button('全明星隊', showSaved), button('球員名鑑', showCatalog), button('玩法說明', showHelp));
+      button('全明星隊', showSaved), button('球員名鑑', showCatalog), button('設定', showSettings), button('玩法說明', showHelp));
     nav.setAttribute('aria-label', '主選單');
     mount(el('section', 'mn-title', el('div', 'mn-title-content', title, nav)));
   }
@@ -405,7 +417,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
     refreshTeam('away');
     refreshTeam('home');
     sides.append(teamPanels.away, el('span', 'mn-versus', '對'), teamPanels.home);
-    const setting = (label, key, choices) => field(label, select(choices, settings[key], value => { settings[key] = value; }));
+    const setting = (label, key, choices) => field(label, select(choices, settings[key], value => { settings[key] = value; if (key === 'theme') indoor(); if (key === 'difficulty') opts?.put('diff', value); if (key === 'fielding') opts?.put('fielding', value); }));
     const watch = el('input', 'mn-checkbox');
     watch.type = 'checkbox';
     watch.checked = settings.watch;
@@ -415,15 +427,17 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
     });
     const userSide = setting('操作球隊', 'userSide', Object.entries(sideLabels));
     userSide.querySelector('select').disabled = watch.checked;
+    const weatherField = setting('天氣', 'weather', WX_CHOICES), indoor = () => { const d = !!themes.find(t => t.id === settings.theme)?.indoor, q = weatherField.querySelector('select'); q.disabled = d; q.title = d ? '室內球場不受天氣影響' : ''; };
     const options = el('section', 'mn-settings', el('h2', 'mn-section-heading', '比賽設定'),
       el('div', 'mn-settings-grid', userSide,
         setting('局數', 'innings', [3, 6, 9].map(value => [value, `${value} 局`])),
         setting('難度', 'difficulty', [['rookie', '新秀'], ['pro', '職業'], ['legend', '傳奇']]),
         setting('球場', 'theme', themes.length ? themes.map(({ id, name }) => [id, name]) : [[undefined, '預設球場']]),
-        setting('守備操作', 'fielding', [['auto', '自動'], ['manual', '手動']]),
+        weatherField, setting('守備操作', 'fielding', [['auto', '自動'], ['manual', '手動']]),
         el('label', 'mn-watch', watch, '電腦對戰觀戰')));
+    indoor();
 
-    const intro = settings.skills ? el('div', 'mn-skill-tip', el('p', '', '每球都會累積能量，投手、打者、守備都能放招。每位球員還有自己的專屬技能，能力越高越強。'), button('看全部 30 招', () => showSkills(showQuick, '回比賽設定'), { className: 'mn-quiet' })) : '';
+    const intro = settings.skills ? el('div', 'mn-skill-tip', el('p', '', '打到球的瞬間會隨機抽一招問你要不要用，投手與守備也有。每招都要冷卻，看準時機再放。'), button('看全部 30 招', () => showSkills(showQuick, '回比賽設定'), { className: 'mn-quiet' })) : '';
     screen('quick', settings.skills ? '特殊能力大亂鬥' : '快速比賽', el('div', '', intro, sides, options), el('div', 'mn-footer-row', feedback, next));
   }
 
@@ -738,8 +752,16 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
   }
 
   function showSkills(back = showHelp, label = '回玩法說明') {
-    const list = type => el('ul', '', ...Object.entries(SKILLS).filter(([, s]) => s.t === type).map(([id, s]) => el('li', '', skillIcon(id, s), el('span', 'mn-skill-text', el('strong', '', s.zh), el('span', '', s.d)), el('b', '', String(s.cost)))));
-    screen('skills', '30 招特殊能力', el('div', '', el('p', 'mn-skill-how', '按 G、H、J 或直接點能力卡發動。右邊的數字是需要的能量，最多存到 100。每位打者上場時重新抽招，第一張是那位球員的專屬技能；守備時，換成去追球那個人的專屬技能。'), el('div', 'mn-skill-grid', ...[['投手', 'p', '投球前發動，只管這一球'], ['打者', 'b', '揮棒前發動，持續到揮棒'], ['守備', 'f', '球打出去後發動']].map(([n, t, d]) => el('section', '', el('h2', '', n), el('p', '', d), list(t))))), null, back, label);
+    const list = type => el('ul', '', ...Object.entries(SKILLS).filter(([, s]) => s.t === type).map(([id, s]) => el('li', '', skillIcon(id, s), el('span', 'mn-skill-text', el('strong', '', s.zh + (s.save ? '（救）' : '')), el('span', '', s.d)), el('b', '', `${s.cd} 球`))));
+    screen('skills', '30 招特殊能力', el('div', '', el('p', 'mn-skill-how', '時機到了會跳出詢問，按空白鍵發動、按 S 不用。技能隨機抽出，球員自己的專屬技能比較容易抽到。右邊的數字是用完要冷卻幾球；放完一招後，同類技能也要休息 5 球。'), el('div', 'mn-skill-grid', ...[['投手', 'p', '定好準度後詢問，只管這一球'], ['打者', 'b', '打到球的瞬間詢問；標「救」的揮空也會問'], ['守備', 'f', '球打出去後，來得及幫上忙時詢問']].map(([n, t, d]) => el('section', '', el('h2', '', n), el('p', '', d), list(t))))), null, back, label);
+  }
+
+  function showSettings() {
+    const box = el('div', 'mn-set'); let tab = 0;
+    const paint = () => { const f = document.activeElement?.closest?.('.mn-set') && { ...document.activeElement.dataset }; box.innerHTML = settingsHTML(opts.get(), tab, { touch: document.documentElement.classList.contains('touch') }); if (f) [...box.querySelectorAll('button')].find(b => b.dataset.a === f.a && b.dataset.v === f.v)?.focus({ preventScroll: true }); };
+    box.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; sound(); if (b.dataset.a === 'tab') tab = +b.dataset.v; else { const k = b.dataset.a.slice(2); opts.put(k, b.dataset.v); if (k === 'diff') settings.difficulty = b.dataset.v; if (k === 'fielding') settings.fielding = b.dataset.v; } paint(); });
+    box.addEventListener('input', e => { const k = e.target.dataset.i; if (k) { e.target.nextElementSibling.textContent = Math.round(e.target.value * 100); opts.put(k.slice(2), e.target.value); } });
+    paint(); screen('settings', '設定', box);
   }
 
   function showHelp() {
@@ -756,8 +778,11 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
         instruction(['空白鍵', 'S'], '出現提示時：飛撲賭一把，或穩穩接'), instruction(['W', 'A', 'S', 'D'], '手動模式移動，空白鍵飛撲'))),
       group('氣勢必殺', el('ul', '', instruction(['G'], '氣勢集滿時發動'), instruction(['投手'], '火焰魔球：更快、更難打'), instruction(['打者'], '必殺打擊：更準、更遠')),
         el('p', 'mn-help-note', '三振、安打、美技與得分都會累積氣勢。可在暫停選單關閉。')),
-      group('特殊能力大亂鬥', el('ul', '', instruction(['G', 'H', 'J'], '發動畫面上的三張能力卡，也可以直接點'), instruction(['能量'], '投球、好壞球、安打、三振都會累積'), instruction(['專屬'], '第一張是球員自己的技能，能力越高越強、越省能量')), button('看全部 30 招', () => showSkills(), { className: 'mn-quiet' })),
+      group('特殊能力大亂鬥', el('ul', '', instruction(['空白鍵'], '跳出詢問時發動技能，也可以直接點'), instruction(['S'], '這次先不用，或等時間到'), instruction(['冷卻'], '用過的招要隔幾球才能再用'), instruction(['專屬'], '球員自己的技能，能力越高越強、冷卻越短')), button('看全部 30 招', () => showSkills(), { className: 'mn-quiet' })),
       Object.assign(group('手機', el('ul', '', instruction(['拖曳'], '在畫面任何地方滑動來瞄準'), instruction(['右下按鈕'], '揮棒、投球、飛撲'), instruction(['左側搖桿'], '手動守備時移動野手'))), { className: 'mn-help-group mn-help-phone' }),
+      group('裁判與重播判決', el('ul', '', instruction(['空白鍵'], '壘上判決很接近時提出挑戰，看慢動作重播'), instruction(['S'], '接受判決'), instruction(['2 次'], '每隊每場的挑戰次數，改判成功不扣'))),
+      group('天氣', el('ul', '', instruction(['風'], '右上角箭頭是風向，順風球飛得遠，逆風會被吹回來'), instruction(['雨', '雪'], '滾地球變慢、彈跳變低'), instruction(['室內'], '城市巨蛋與星光巨蛋不受天氣影響'))),
+      group('賽前典禮', el('ul', '', instruction(['空白鍵'], '跳過這一段'), instruction(['V'], '直接開打'), instruction(['設定'], '在「演出」可改成只看對戰，或整個略過'))),
       group('重播與暫停', el('ul', '', instruction(['V'], '跳過重播、慶祝或場間演出'), instruction(['F'], '加快比賽'), instruction(['Esc'], '暫停')))));
   }
 

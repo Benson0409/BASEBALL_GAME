@@ -18,7 +18,7 @@ const view = {
 const game = new Game(view, hud, noop);
 
 function makePitchWithAutoBat(enableDuringFlight) {
-  game.start({ away, home, innings: 3, difficulty: 'pro', userSide: 'away' });
+  game.start({ away, home, pregame: '', innings: 3, difficulty: 'pro', userSide: 'away' });
   game.introT = 0;
   const m = game.m;
   m.hold = true;
