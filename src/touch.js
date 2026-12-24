@@ -11,7 +11,7 @@ export class Touch {
   wide() { const d = document, e = d.documentElement; if (this.tried || d.fullscreenElement || matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches) return; this.tried = true; try { e.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } catch { /* 不支援 */ } }
   ui(e) { return e.target.closest?.('.hud button,.pan,.mn-root:not([hidden]),input,select'); }
   down(e) {
-    const g = this.g; if (!g.active || this.ui(e)) return; e.preventDefault(); const t = e.changedTouches[0]; if (g.mode === 'replay') return g.endReplay(); if (g.mode === 'show') return g.endShow(); if (g.mode === 'cut') return g.skipCut(); if (g.mode !== 'play' || g.board) return;
+    const g = this.g; if (!g.active || this.ui(e)) return; e.preventDefault(); const t = e.changedTouches[0]; if (g.mode === 'pre') return g.pre.next(); if (g.mode === 'replay') return g.endReplay(); if (g.mode === 'show') return g.endShow(); if (g.mode === 'cut') return g.skipCut(); if (g.mode === 'review') return g.rvd?.skip(); if (g.mode !== 'play' || g.board) return;
     if (g.introT > 0 || (g.cel?.cam && g.m.phase === 'after')) return g.primary('normal'); if (this.id !== null) return; this.id = t.identifier; this.x = this.x0 = t.clientX; this.y = this.y0 = t.clientY;
     if (g.m.phase === 'live' && g.manual()) { this.stick = true; const s = this.h.$('.stk'); s.hidden = false; s.style.left = this.x0 + 'px'; s.style.top = this.y0 + 'px'; this.knob(0, 0); }
   }

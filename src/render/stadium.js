@@ -1,11 +1,17 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BASES, FENCE_H, MOUND, fenceDist } from '../engine/field.js';
+import { weatherStyle, addMountains, addTrees, addMesas, addWater, Flags } from './scenery.js';
 
 export const STADIUM_THEMES = [
   { id: 'classic', name: '紅磚球場' },
-  { id: 'dome', name: '城市巨蛋' },
+  { id: 'dome', name: '城市巨蛋', indoor: true },
   { id: 'night', name: '港灣夜戰' },
+  { id: 'mountain', name: '山林球場' },
+  { id: 'sakura', name: '櫻花球場' },
+  { id: 'sunset', name: '夕陽海岸' },
+  { id: 'canyon', name: '峽谷球場' },
+  { id: 'star', name: '星光巨蛋', indoor: true },
 ];
 
 const THEMES = {
@@ -17,18 +23,53 @@ const THEMES = {
     sunlight: 0xffebcb, sunPower: 2.05, ambient: 0xcfe9ff, ambientPower: 1.5,
   },
   dome: {
-    name: '城市巨蛋', grass: 0x76ac64, clay: 0xbf8061, track: 0x9e6357,
+    indoor: true, name: '城市巨蛋', grass: 0x76ac64, clay: 0xbf8061, track: 0x9e6357,
     apron: 0x8d9ca5, wall: 0x284e68, trim: 0xd8efed, facade: 0x4d7184,
     steps: 0xa4b7bb, seats: [0x376b83, 0x41848e, 0x4b7695, 0x567b8d],
     sky: '#7896ab', horizon: '#b5d2d9', fog: 0xabc2ca, fogNear: 195, fogFar: 310,
     sunlight: 0xf3faff, sunPower: 1.8, ambient: 0xd4eeff, ambientPower: 1.55,
   },
   night: {
-    name: '港灣夜戰', grass: 0x548c58, clay: 0xa76c57, track: 0x8b524d,
+    night: true, name: '港灣夜戰', grass: 0x548c58, clay: 0xa76c57, track: 0x8b524d,
     apron: 0x536875, wall: 0x25566a, trim: 0xf7d195, facade: 0x304c65,
     steps: 0x647c91, seats: [0x376579, 0x316f73, 0x3f6683, 0x8c6057],
     sky: '#101b39', horizon: '#486b83', fog: 0x213651, fogNear: 170, fogFar: 405,
     sunlight: 0xd4eaff, sunPower: 2.2, ambient: 0x90bad9, ambientPower: 1.12,
+  },
+  mountain: {
+    name: '山林球場', grass: 0x6ea348, clay: 0xb07048, track: 0x9b5d44,
+    apron: 0xa39a83, wall: 0x2d5140, trim: 0xe8d6ab, facade: 0x7c5a3f,
+    steps: 0xa89a88, seats: [0x3f6b4f, 0x547c56, 0x8a6a43, 0x496f5c],
+    sky: '#4f9fe0', horizon: '#d9eef5', fog: 0xc7dfe6, fogNear: 180, fogFar: 470,
+    sunlight: 0xfff0d2, sunPower: 2.1, ambient: 0xcfe9ff, ambientPower: 1.5,
+  },
+  sakura: {
+    name: '櫻花球場', grass: 0x82b355, clay: 0xc07c58, track: 0xb0695a,
+    apron: 0xb7a79a, wall: 0x31564f, trim: 0xfbe6e3, facade: 0x8e4a55,
+    steps: 0xc0aeab, seats: [0x9b5a6b, 0xb87585, 0x58737a, 0x7d5566],
+    sky: '#7fbde6', horizon: '#fbe4e6', fog: 0xeedfe2, fogNear: 170, fogFar: 400,
+    sunlight: 0xfff0e2, sunPower: 2, ambient: 0xe4ecff, ambientPower: 1.5,
+  },
+  sunset: {
+    name: '夕陽海岸', grass: 0x7d9b45, clay: 0xb9694a, track: 0xa3543f,
+    apron: 0xab9080, wall: 0x3a4560, trim: 0xffdba6, facade: 0xa65a45,
+    steps: 0xb59a90, seats: [0x4c5f7d, 0x8c5a5c, 0x5f6f86, 0xb97a55],
+    sky: '#5c6fae', horizon: '#ffb473', fog: 0xeab08c, fogNear: 165, fogFar: 400,
+    sunlight: 0xffc98f, sunPower: 2.15, ambient: 0xf3c9c4, ambientPower: 1.35,
+  },
+  canyon: {
+    name: '峽谷球場', grass: 0x86a24b, clay: 0xc46f45, track: 0xb35c3c,
+    apron: 0xc49a72, wall: 0x6b3f33, trim: 0xf6ddb0, facade: 0xb8623f,
+    steps: 0xc7a589, seats: [0x9a4f3b, 0x4f7a80, 0xb97a4b, 0x6d5a55],
+    sky: '#3f97dc', horizon: '#f6e3c4', fog: 0xecd6b8, fogNear: 180, fogFar: 430,
+    sunlight: 0xfff0cf, sunPower: 2.2, ambient: 0xffe9d2, ambientPower: 1.4,
+  },
+  star: {
+    indoor: true, name: '星光巨蛋', grass: 0x4f9a63, clay: 0xa96b5a, track: 0x7a4f63,
+    apron: 0x5d6280, wall: 0x2b2f5e, trim: 0xbfd4ff, facade: 0x3c3f74,
+    steps: 0x7880a6, seats: [0x3f4b8c, 0x5a4a94, 0x3a6a94, 0x7a4a86],
+    sky: '#232a52', horizon: '#4a5590', fog: 0x3b447c, fogNear: 195, fogFar: 330,
+    sunlight: 0xe6ecff, sunPower: 2, ambient: 0xaab6ff, ambientPower: 1.35,
   },
 };
 
@@ -954,7 +995,7 @@ function addSkyline(ctx, random, night) {
   ctx.mesh('遠景天際線', skyline.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true }));
 }
 
-function addClouds(ctx, random) {
+function addClouds(ctx, random, grey = 0) {
   const clouds = new GeometryBatch();
   const locations = [[-147, 46, -186], [-81, 71, -228], [-7, 50, -208], [77, 64, -220],
     [136, 46, -180], [170, 56, -90], [-181, 59, -94], [67, 45, 118], [-115, 52, 86]];
@@ -965,10 +1006,10 @@ function addClouds(ctx, random) {
       const pz = z + random() * 5;
       clouds.add(new THREE.SphereGeometry(1, 9, 6)
         .scale(7 + random() * 5, 3.8 + random() * 3.7, 5.1 + random() * 3)
-        .translate(px, py, pz), i % 2 ? 0xfff8ec : 0xe1eef2);
+        .translate(px, py, pz), new THREE.Color(i % 2 ? 0xfff8ec : 0xe1eef2).lerp(new THREE.Color(0x76828b), grey).getHex());
     }
   }
-  ctx.mesh('晴天積雲', clouds.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
+  return ctx.mesh('晴天積雲', clouds.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
 }
 
 function addDome(ctx, theme) {
@@ -1094,9 +1135,10 @@ function addHarbor(ctx, random) {
   ctx.mesh('港灣水面、貨輪與橋式起重機', harbor.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true }));
 }
 
-export function createStadium({ theme = 'classic', homeColors, awayColors, homeName = '', awayName = '' } = {}) {
+export const isIndoor = id => !!THEMES[id]?.indoor;
+export function createStadium({ weather = null, flag = 'us', homeAbbr = '', awayAbbr = '', theme = 'classic', homeColors, awayColors, homeName = '', awayName = '' } = {}) {
   const id = Object.hasOwn(THEMES, theme) ? theme : 'classic';
-  const style = THEMES[id];
+  const style = weatherStyle(THEMES[id], weather?.kind);
   const group = new THREE.Group();
   group.name = style.name;
   const random = randomSequence(1959);
@@ -1128,17 +1170,24 @@ export function createStadium({ theme = 'classic', homeColors, awayColors, homeN
   addCrowd(ctx, seats, palettes, random, uniforms);
   const setScoreboard = addScoreboard(ctx, style, palettes, [homeName, awayName]);
 
-  let background;
-  if (id === 'dome') {
+  let background, clouds = null;
+  const flags = new Flags(group, ['team', flag, 'team'], [{ colors: homeColors, abbr: homeAbbr }, null, { colors: awayColors, abbr: awayAbbr }], textures);
+  if (style.indoor) {
     addDome(ctx, style);
     addTowers(ctx, style, [[-79, -98, 23], [79, -98, 23], [-48, 1, 22], [48, 1, 22]]);
     background = new THREE.Color(style.sky);
   } else {
     addTowers(ctx, style, [[-80, -112, 31], [80, -112, 31], [-49, 5, 29], [49, 5, 29]]);
-    addSkyline(ctx, random, id === 'night');
+    if (['classic', 'night', 'sakura', 'sunset'].includes(id)) addSkyline(ctx, random, style.night);
+    const far = new GeometryBatch(), haze = c => (style.snow ? 0xe8eff1 : c);
     if (id === 'night') addHarbor(ctx, random);
-    else addClouds(ctx, random);
-    background = makeSky(style, id === 'night');
+    if (id === 'mountain') { addMountains(ctx, far, random, { near: haze(0x4d7d56), far: 0x9fbccb, snow: true }); addTrees(ctx, far, random, 'pine', { n: 120, colors: style.snow ? [0xdfe9e8, 0xc3d5d0] : [0x2f6a45, 0x3a7a4c, 0x28583f] }); }
+    if (id === 'sakura') addTrees(ctx, far, random, 'cherry', { n: 84, r0: 150, r1: 170, colors: [0xf6a9c0, 0xffc3d3, 0xf08fae] });
+    if (id === 'sunset') { addWater(far, 0x6d6c98, -235, 0xffc98a, random); addTrees(ctx, far, random, 'palm', { n: 46, r0: 150, r1: 164, colors: [0x4d6b3c, 0x5f7a3f] }); far.add(new THREE.SphereGeometry(15, 24, 16).translate(-92, 24, -262), 0xffe2a4); }
+    if (id === 'canyon') addMesas(ctx, far, random);
+    if (far.parts.length || far.positions.length) ctx.mesh('遠景', far.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    if (!style.night) clouds = addClouds(ctx, random, style.cloud || 0);
+    background = makeSky(style, style.night && !['rain', 'snow', 'cloud'].includes(weather?.kind));
     textures.add(background);
   }
 
@@ -1146,9 +1195,9 @@ export function createStadium({ theme = 'classic', homeColors, awayColors, homeN
   ctx.mesh('內野白線', ctx.playing.geometry(), ctx.lambert).receiveShadow = true;
   ctx.mesh('燈光、牆頂黃線與標竿', ctx.accents.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true }));
 
-  const sun = new THREE.DirectionalLight(style.sunlight, style.sunPower);
+  const sun = new THREE.DirectionalLight(style.sunlight, style.sunPower * 0.88);
   sun.name = '球場主光';
-  sun.position.set(id === 'night' ? 31 : -42, id === 'night' ? 59 : 64, -6);
+  sun.position.set(style.night ? 31 : id === 'sunset' ? -58 : -42, style.night ? 59 : id === 'sunset' ? 44 : 64, -6);
   sun.target.position.set(0, 0, -22);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
@@ -1156,13 +1205,14 @@ export function createStadium({ theme = 'classic', homeColors, awayColors, homeN
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.normalBias = 0.019;
   sun.shadow.bias = -0.00025;
-  group.add(sun, sun.target, new THREE.HemisphereLight(style.ambient, style.clay, style.ambientPower));
+  group.add(sun, sun.target, new THREE.HemisphereLight(style.ambient, style.clay, style.ambientPower * 0.92));
 
   const fog = new THREE.Fog(style.fog, style.fogNear, style.fogFar);
   let disposed = false;
   return {
-    group, sun, background, fog, setScoreboard, blades: ctx.blades,
+    group, sun, background, fog, setScoreboard, blades: ctx.blades, flags, flag, style, indoor: !!style.indoor, petals: id === 'sakura',
     update(dt, t) {
+      flags.update(Number.isFinite(t) ? t : 0, weather); if (clouds && weather) { clouds.position.x = Math.sin((t || 0) * 0.004 * (1 + weather.v)) * 45; }
       const elapsed = Number.isFinite(dt) ? Math.max(0, dt) : 0;
       uniforms.time.value = Number.isFinite(t) ? t : uniforms.time.value + elapsed;
       uniforms.cheer.value *= Math.exp(-elapsed * 1.55);

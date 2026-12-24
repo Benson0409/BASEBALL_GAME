@@ -6,6 +6,8 @@ export class Recorder {
   constructor(sec = 24) { this.max = sec * 60; this.f = []; this.base = 0; this.marks = {}; }
   push(F) { this.f.push(F); if (this.f.length > this.max) { const n = 240; this.f.splice(0, n); this.base += n; for (const k in this.marks) this.marks[k] = this.marks[k].filter(m => m.i >= this.base); } }
   mark(k, d) { (this.marks[k] ||= []).push({ i: this.base + this.f.length, ...d }); } reset() { this.f = []; this.base = 0; this.marks = {}; }
+  // 打擊技會把球往回退再打一次，重播不需要第一次那段
+  trim(n) { this.f.length = Math.max(0, this.f.length - n); }
   since() { const c = this.marks.contact?.at(-1); return c ? this.f.slice(Math.max(0, c.i - this.base - 8)) : []; }
   clip(label, kind, info) { const c = this.marks.contact?.at(-1), s = this.base; if (!c || !this.f.length) return null; const from = Math.max(0, c.i - s - 50); const rel = m => m && m.i >= s + from && { ...m, i: cl(m.i - s - from, 0, 1e9) }; return { label, kind, info, frames: this.f.slice(from), contact: rel(c), gem: rel(this.marks.gem?.at(-1)), out: rel(this.marks.out?.at(-1)), hr: rel(this.marks.hr?.at(-1)), scores: (this.marks.score || []).filter(m => m.i >= c.i).map(m => m.i - s - from), fxs: Object.entries(this.marks).flatMap(([k, a]) => a.filter(m => m.i >= s + from).map(m => ({ k, ...rel(m) }))) }; }
 }

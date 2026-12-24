@@ -1,7 +1,8 @@
+import { makeBand, compose, songStep, songLen, themeStep, THEME, STYLE, anthemOf, anthemStep } from './music.js';
 // 全程序化音效（WebAudio）
-let ac, master, crowdG, crowdF, noiseBuf, vol = 0.7;
+let ac, master, mus, mvol = 0.8, crowdG, crowdF, noiseBuf, vol = 0.7;
 function init() {
-  if (ac) return; ac = new (window.AudioContext || window.webkitAudioContext)(); const comp = ac.createDynamicsCompressor(); master = ac.createGain(); master.gain.value = vol; master.connect(comp).connect(ac.destination);
+  if (ac) return; ac = new (window.AudioContext || window.webkitAudioContext)(); const comp = ac.createDynamicsCompressor(); master = ac.createGain(); master.gain.value = vol; master.connect(comp).connect(ac.destination); mus = ac.createGain(); mus.gain.value = mvol / 0.8; mus.connect(master);
   noiseBuf = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate); const d = noiseBuf.getChannelData(0); let b = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = b * 0.6 + w * 0.4; d[i] = b * 1.6; }
   const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true; crowdF = ac.createBiquadFilter(); crowdF.type = 'bandpass'; crowdF.frequency.value = 520; crowdF.Q.value = 0.55; crowdG = ac.createGain(); crowdG.gain.value = 0; n.connect(crowdF).connect(crowdG).connect(master); n.start();
 }
@@ -35,7 +36,7 @@ const S = {
 // 換局應援曲：鼓、拍手、貝斯與主旋律，13 拍組一段
 let song = null;
 S.cheer = () => {
-  stopSong(); const out = master, g = ac.createGain(); g.gain.value = 0.85; g.connect(out); song = g; const t0 = now() + 0.05, b = 60 / 132, keep = master; master = g;
+  stopSong(); const g = ac.createGain(); g.gain.value = 0.85; g.connect(mus); song = g; const t0 = now() + 0.05, b = 60 / 132, keep = master; master = g;
   try {
     const lead = [[0, 523], [0.5, 523], [1, 659], [1.5, 784], [2.5, 659], [3, 784], [4, 880], [4.5, 784], [5, 659], [6, 523], [6.5, 587], [7, 659], [8, 698], [8.5, 698], [9, 880], [9.5, 1047], [10.5, 880], [11, 784], [12, 988], [12.5, 880], [13, 784], [14, 1047]], bass = [131, 131, 175, 196];
     for (const [k, f] of lead) { tone(t0 + k * b, f, k === 14 ? 0.7 : b * 0.46, 'square', 0.055, 0, 0.008); tone(t0 + k * b, f * 1.5, b * 0.3, 'triangle', 0.035, 0, 0.008); }
@@ -44,7 +45,7 @@ S.cheer = () => {
 };
 // 終結者登場：重低音心跳、失真和弦與急促鼓點
 S.closer = () => {
-  stopSong(); const g = ac.createGain(); g.gain.value = 0.9; g.connect(master); song = g; const t0 = now() + 0.05, b = 60 / 124, keep = master; master = g;
+  stopSong(); const g = ac.createGain(); g.gain.value = 0.9; g.connect(mus); song = g; const t0 = now() + 0.05, b = 60 / 124, keep = master; master = g;
   try {
     for (let i = 0; i < 3; i++) { tone(t0 + i * 0.85, 62, 0.4, 'sine', 0.95, 34); tone(t0 + i * 0.85 + 0.2, 56, 0.35, 'sine', 0.7, 32); } noise(t0 + 1.2, 1.5, 'bandpass', 300, 1.2, 0.5, 4200);
     const s0 = t0 + 2.7, riff = [82.4, 82.4, 98, 82.4, 110, 98, 82.4, 73.4]; for (let i = 0; i < 14; i++) { const t = s0 + i * b; tone(t, 150, 0.16, 'sine', 0.75, 42); if (i % 2) noise(t, 0.14, 'bandpass', 1900, 0.8, 0.6); for (let k = 0; k < 2; k++) { const f = riff[(i * 2 + k) % 8]; for (const q of [1, 1.5, 2]) tone(t + k * b / 2, f * q, b * 0.44, 'sawtooth', 0.075, 0, 0.006); } for (let k = 0; k < 4; k++) noise(t + k * b / 4, 0.03, 'highpass', 7000, 0.7, 0.12); if (i >= 8) tone(t, [329.6, 392, 440, 493.9, 440, 659.3][i - 8], b * 0.95, 'square', 0.07, 0, 0.01); }
@@ -52,29 +53,28 @@ S.closer = () => {
   } finally { master = keep; }
 };
 S.whistle = () => { const t = now(); for (const d of [0, 0.22]) { tone(t + d, 2350, 0.16, 'square', 0.05); tone(t + d, 2420, 0.16, 'square', 0.05); } };
-// 打者應援曲：由球員編號產生固定旋律；中職日職走小號太鼓，美職走風琴搖滾
-let band = null;
-function compose(id) {
-  let h = 2166136261; for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; const R = () => { h = (Math.imul(h, 1664525) + 1013904223) >>> 0; return h / 4294967296; }; for (let i = 0; i < 4; i++) R();
-  const mlb = /^(mlb|m\d|m-)/.test(id), scale = R() < 0.6 ? [0, 2, 4, 7, 9] : [0, 3, 5, 7, 10], root = 392 * 2 ** ((Math.floor(R() * 7) - 4) / 12), F = d => root * 2 ** ((scale[((d % 5) + 5) % 5] + 12 * Math.floor(d / 5)) / 12);
-  const beats = [[1, 0, 1, 0, 1, 1, 1, 0], [1, 1, 0, 1, 1, 0, 1, 0], [1, 0, 0, 1, 1, 0, 1, 1], [1, 0, 1, 1, 0, 1, 1, 0]], A = beats[Math.floor(R() * 4)], B = beats[Math.floor(R() * 4)], line = (r, d) => r.map(on => { if (!on) return null; d = Math.max(-2, Math.min(7, d + Math.floor(R() * 5) - 2)); return d; }); const a1 = line(A, 2), a2 = line(B, 3), b1 = line(B, 5), end = [5, null, 5, null, 4, 2, 0, null], steps = [...a1, ...a2, ...a1, ...b1, ...a1, ...a2, ...b1, ...end]; return { id, mlb, steps: steps.map(d => (d === null ? null : F(d))), bass: [0, 0, 3, 2, 0, 0, 3, 0].map(d => F(d) / 4), dt: 60 / (mlb ? 116 + R() * 12 : 132 + R() * 20) / 2 };
-}
-function stopBand() { if (!band) return; const g = band.g; band = null; g.gain.cancelScheduledValues(now()); g.gain.setTargetAtTime(0, now(), 0.06); setTimeout(() => g.disconnect(), 500); }
-function playBand() {
-  const B = band, lim = now() + 0.18; if (B.t < now() - 0.3) B.t = now() + 0.05; const keep = master; master = B.g;
-  try { while (B.t < lim) { const n = B.n % 64, bar = n >> 3, k = n % 8, t = B.t, f = B.s.steps[n], d = B.s.dt;
-    if (f) { if (B.s.mlb) for (const m of [1, 2, 3, 4]) tone(t, f * m * 0.5, d * 0.95, 'sine', 0.13 / m, 0, 0.012); else { tone(t, f, d * 0.92, 'sawtooth', 0.06, 0, 0.014); tone(t, f * 1.004, d * 0.92, 'square', 0.035, 0, 0.014); } }
-    if (k % 2 === 0) { tone(t, k === 0 ? 118 : 96, 0.2, 'sine', k === 0 ? 0.62 : 0.4, 48); noise(t, 0.05, 'lowpass', 500, 0.7, 0.3); } if (k === 2 || k === 6 || (bar === 7 && k > 3)) { noise(t, 0.08, 'bandpass', 1700, 0.9, 0.4); noise(t + 0.014, 0.07, 'bandpass', 1250, 0.9, 0.28); } if (k === 0) tone(t, B.s.bass[bar], d * 3.4, 'triangle', 0.17, 0, 0.01);
-    if ((bar === 3 || bar === 7) && k === 6) for (const [q, w] of [[560, 0.7], [1050, 0.5]]) noise(t, 0.24, 'bandpass', q, 5, w); // 觀眾喊聲
-    B.t += d; B.n++; } } finally { master = keep; }
-}
+// 應援曲與主題曲：樂曲在 music.js，這裡負責排程與淡入淡出
+let ant = null, amb = null, band = null, themeOn = false, thm = null, pre = null;
+const start = (vol, s, len, step) => { const g = ac.createGain(); g.gain.setValueAtTime(0, now()); g.gain.linearRampToValueAtTime(vol, now() + 0.35); g.connect(mus); return { g, B: makeBand(ac, g, noiseBuf), n: 0, t: now() + 0.2, s, len, step }; };
+const stop = q => { if (!q) return; q.g.gain.cancelScheduledValues(now()); q.g.gain.setTargetAtTime(0, now(), 0.09); setTimeout(() => q.g.disconnect(), 700); };
+const run = q => { if (q.t < now() - 0.3) q.t = now() + 0.05; while (q.t < now() + 0.2) { q.step(q.B, q.n % q.len, q.t); q.t += q.s.dt; q.n++; } };
+const song4 = (p, v) => { const s = compose(p); return { ...start(v, s, songLen(s), (B, n, t) => songStep(B, s, n, t)), id: p.id }; };
+function stopBand() { stop(band); band = null; }
 function stopSong() { if (!song) return; const s = song; song = null; s.gain.setTargetAtTime(0, now(), 0.08); setTimeout(() => s.disconnect(), 600); }
 let lvl = 0;
 const SILENT = typeof location !== 'undefined' && /[?&]mute\b/.test(location.search); // 測試用：網址加 ?mute 就完全不出聲
 export const audio = {
-  ouen(key, id) { if (!ac || ac.state !== 'running') { if (!key) stopBand(); return; } if (!key) return stopBand(); if (band?.key !== key) { stopBand(); const g = ac.createGain(); g.gain.setValueAtTime(0, now()); g.gain.linearRampToValueAtTime(0.42, now() + 0.4); g.connect(master); band = { key, g, n: 0, t: now() + 0.25, s: compose(id) }; } playBand(); },
+  // 打席應援曲；key 變了就換一首
+  ouen(key, p) { if (!ac || ac.state !== 'running') { if (!key) band = null; return; } if (!key || !p) return stopBand(); if (band?.key !== key) { stopBand(); band = song4(p, 0.42); band.key = key; } run(band); },
+  // 典禮奏樂；傳 null 就停
+  anthem(id) { stop(ant); ant = null; if (!id || SILENT || !ac) return; const A = anthemOf(id); ant = start(0.62, A, 1e9, (B, n, t) => anthemStep(B, A, n, t)); },
+  // 雨聲與風聲
+  ambient(kind, v = 0) { if (amb) { const a = amb; amb = null; a.g.gain.setTargetAtTime(0, now(), 0.3); setTimeout(() => { a.s.stop(); a.g.disconnect(); }, 1500); } if (!ac || !['rain', 'gale'].includes(kind)) return; const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noiseBuf; s.loop = true; f.type = kind === 'rain' ? 'highpass' : 'bandpass'; f.frequency.value = kind === 'rain' ? 1500 : 330; f.Q.value = 0.5; g.gain.setValueAtTime(0, now()); g.gain.linearRampToValueAtTime(kind === 'rain' ? 0.05 : 0.1 + v * 0.004, now() + 1.2); if (kind === 'gale') { const o = ac.createOscillator(), k = ac.createGain(); o.frequency.value = 0.17; k.gain.value = 0.05; o.connect(k).connect(g.gain); o.start(); } s.connect(f).connect(g).connect(master); s.start(); amb = { s, g }; },
+  theme(on) { themeOn = on; if (!on && thm) { stop(thm); thm = null; } if (!on && pre) { stop(pre); pre = null; } },
+  // 名鑑試聽：再按一次停止，播完一遍自動停
+  preview(p) { if (SILENT || !ac) return false; const same = pre?.id === p?.id; stop(pre); pre = null; if (!p || same) return false; pre = song4(p, 0.6); return true; }, get previewing() { return pre?.id || null; }, songStyle: p => { const s = compose(p); return `${STYLE[s.style]}　每分鐘 ${s.bpm} 拍`; },
   stopSong,
   unlock() { if (SILENT) return; init(); if (ac.state === 'suspended') ac.resume(); }, play(n, a) { if (!ac || ac.state !== 'running' || !S[n]) return; try { S[n](a); } catch { /* 音效失敗不影響遊戲 */ } },
-  setVolume(v) { vol = v; if (master) master.gain.value = v; }, get volume() { return vol; }, cheer(x) { lvl = Math.max(lvl, x); },
-  update(dt, base) { if (!ac) return; lvl *= Math.exp(-0.55 * dt); crowdG.gain.setTargetAtTime(base + lvl * 0.42, now(), 0.12); crowdF.frequency.setTargetAtTime(480 + lvl * 700, now(), 0.15); }, mute(on) { if (ac) on ? ac.suspend() : ac.resume(); },
+  setMusic(v) { mvol = v; if (mus) mus.gain.value = v / 0.8; }, setVolume(v) { vol = v; if (master) master.gain.value = v; }, get volume() { return vol; }, cheer(x) { lvl = Math.max(lvl, x); },
+  update(dt, base) { if (!ac) return; if (ac.state === 'running') { if (ant) run(ant); if (pre) { run(pre); if (pre.n >= pre.len + 1) { stop(pre); pre = null; } } if (themeOn && !thm) thm = start(0.36, THEME, THEME.len, themeStep); if (thm) { thm.g.gain.setTargetAtTime(pre ? 0.0001 : 0.36, now() + 0.4, 0.15); run(thm); } } lvl *= Math.exp(-0.55 * dt); crowdG.gain.setTargetAtTime(base + lvl * 0.42, now(), 0.12); crowdF.frequency.setTargetAtTime(480 + lvl * 700, now(), 0.15); }, mute(on) { if (ac) on ? ac.suspend() : ac.resume(); },
 };
