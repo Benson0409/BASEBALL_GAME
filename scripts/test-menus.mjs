@@ -10,6 +10,7 @@ const scratch = dirname(fileURLToPath(import.meta.url));
 const browser = process.env.MENUS_TEST_BROWSER ?? [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  '/usr/bin/google-chrome', '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 ].find(existsSync);
 assert(browser, 'Set MENUS_TEST_BROWSER to a Chromium executable.');
 const moduleURL = source => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
