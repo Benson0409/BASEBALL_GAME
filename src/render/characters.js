@@ -76,8 +76,8 @@ class Builder {
   build() { const m = mergeGeometries(this.g); this.g.forEach(g => g.dispose()); return m; }
 }
 // 綁定姿勢下各骨骼的世界座標
-const BIND = [V(0, 0.66, 0), V(0, 0.76, 0), V(0, 1.2, 0), V(0.235, 1.12, 0), V(0.235, 0.87, 0), V(-0.235, 1.12, 0), V(-0.235, 0.87, 0), V(0.11, 0.66, 0), V(0.11, 0.35, 0), V(0.11, 0.04, 0), V(-0.11, 0.66, 0), V(-0.11, 0.35, 0), V(-0.11, 0.04, 0), V(0, 0, 0), V(0, 1.42, 0.02)]; const LID = 14;
-const PARENT = [-1, 0, 1, 1, 3, 1, 5, 0, 7, 8, 0, 10, 11, -1, 2];
+const BIND = [V(0, 0.66, 0), V(0, 0.76, 0), V(0, 1.2, 0), V(0.235, 1.12, 0), V(0.235, 0.87, 0), V(-0.235, 1.12, 0), V(-0.235, 0.87, 0), V(0.11, 0.66, 0), V(0.11, 0.35, 0), V(0.11, 0.04, 0), V(-0.11, 0.66, 0), V(-0.11, 0.35, 0), V(-0.11, 0.04, 0), V(0, 0, 0), V(0, 1.42, 0.02), V(0.235, 0.67, 0), V(-0.235, 0.67, 0)]; const LID = 14, HAND = { 4: 15, 6: 16 }, WRIST = 0.2;
+const PARENT = [-1, 0, 1, 1, 3, 1, 5, 0, 7, 8, 0, 10, 11, -1, 2, 4, 6];
 
 // 客隊球衣一律深色、主隊一律白色系，兩隊顏色再接近也分得出來
 export function roadKit(c) { const L = lum(c.p), j = L <= 0.205 ? mix(c.p, '#0a0f18', 0.28) : lum(c.s) <= 0.1 ? mix(c.s, '#3a4456', 0.25) : mix(c.p, '#0a0f18', 0.62); return { jersey: mix(j, '#8f99a6', 0.05), ink: L > 0.3 ? c.p : '#f7f3e8' }; }
@@ -185,11 +185,11 @@ function buildGeometry({ colors, role, look, lefty, home, hi = true }) {
     if (dance) { if (look.sleeve === 0) b.use('skin').add(G.sph(0.07, 14, 10), u, skin, at(u, 0, -0.005, 0)); else { b.use('cloth').add(G.sph(0.084, 14, 10), u, jersey, at(u, 0, -0.005, 0)); b.put(tube([[-0.096, 0.074], [-0.092, 0.08], [-0.05, 0.081], [0.01, 0.07]], nA, nS), u, jersey); b.put(tube([[-0.1, 0.076], [-0.096, 0.0825], [-0.084, 0.0825], [-0.08, 0.076]], nA, 1), u, '#ffffff'); } b.use('skin').put(tube(ar(0.9), nA, nS), u, skin, EL); b.add(G.sph(0.045, 12, 9), f, skin, at(f, 0, 0, 0)); b.use('cloth').add(G.cyl(0.05, 0.05, 0.045, 14), f, '#ffffff', at(f, 0, -0.17, 0)); b.use('hair').add(G.pom(), f, s > 0 ? colors.p : lum(colors.s) > 0.9 ? '#ffd23e' : colors.s, at(f, 0, -0.29, 0)); continue; }
     b.use('cloth').cast(role === 'a' ? 'sleeveL' : 'sleeve', u, [jersey], { flip: s < 0, paint: role === 'a' ? null : [acc, 3], wt: role === 'a' ? (x, y) => { const k = EL(0, y + BIND[u].y)[1]; return [[u, 1 - k], [f, k]]; } : null }); // 袖子從肩膀順下來
     b.use(look.under ? 'cloth' : 'skin'); if (role !== 'a') { b.put(tube(ar(1), nA, nS), u, look.under ? sleeve : skin, EL); b.add(G.sph(0.0495, 12, 9), f, look.under ? sleeve : skin, at(f, 0, 0, 0)); } else b.use('cloth').add(G.cyl(0.049, 0.049, 0.02, 16), f, '#fbf8ef', at(f, 0, -0.204, 0));
-    const glove = (s === 1) !== lefty;
+    const glove = (s === 1) !== lefty, hb = HAND[f], off = BIND[f];
     if ((role === 'f' || role === 'c') && glove) {
-      const lc = role === 'c' ? '#7a4a22' : look.glove; b.use('leather').cast(role === 'c' ? 'mitt' : 'glove', f, [lc, mix(lc, '#000000', 0.32), mix(lc, '#ffffff', 0.16)], { flip: s < 0 });
+      const lc = role === 'c' ? '#7a4a22' : look.glove; b.use('leather').cast(role === 'c' ? 'mitt' : 'glove', hb, [lc, mix(lc, '#000000', role === 'c' ? 0.22 : 0.32), mix(lc, '#ffffff', role === 'c' ? 0.05 : 0.16)], { flip: s < 0, off }); b.use('skin').add(G.sph(0.041, 12, 9), f, look.under ? sleeve : skin, at(f, 0, -0.198, 0));
     } else {
-      const bg = bat ? (look.batG ? colors.p : '#22262e') : skin; b.use(bat ? 'leather' : 'skin').cast('fist', f, [bg], { flip: s < 0 });
+      const bg = bat ? (look.batG ? colors.p : '#22262e') : skin; b.use(bat ? 'leather' : 'skin').cast(bat ? 'grip' : 'fist', hb, [bg], { flip: s < 0, off }); if (bat) b.add(G.sph(0.0425, 14, 10), f, bg, at(f, 0, -0.198, 0)); // 手腕圓球補滿轉折處
       if (helm) b.use('cloth').add(G.cyl(0.053, 0.05, 0.036, 12), f, colors.s, at(f, 0, -0.178, 0));
       if (bat && look.guard && s === 1 !== lefty) { b.use('leather').add(G.cap(0.062, 0.05), f, colors.p, at(f, s * 0.018, -0.02, 0), [0, 0, 0], [0.75, 1, 1]); }
     }
@@ -204,7 +204,7 @@ function buildGeometry({ colors, role, look, lefty, home, hi = true }) {
     if (bat && look.guard && (sd === 1) !== lefty) { const R = y => (tuckP ? 0.0895 - 0.03 * sm((-0.1 - y) / 0.12) : 0.0855 - 0.006 * sm((-0.08 - y) / 0.1)), F = (a, y, o) => [Math.sin(a) * (R(y) + o), y, Math.cos(a) * (R(y) + o)]; b.use('gloss').put(patch(F, y => -0.95 + 0.35 * ((y + 0.155) / 0.1) ** 2, y => 0.95 - 0.35 * ((y + 0.155) / 0.1) ** 2, -0.255, -0.055, 0.016, N(14, 7), N(12, 6), 0.004), s, colors.p); b.use('cloth'); for (const y of [-0.105, -0.205]) b.put(patch(F, -PI, PI, y - 0.009, y + 0.009, 0.006, N(24, 12), 1, 0.004), s, '#20242c'); }
   }
   if (bat) { // 球棒沿 +Y
-    const wood = look.bat; b.use('wood'); b.add(G.cyl(0.02, 0.017, 0.4, 10), 13, wood, [0, 0.16, 0]); b.add(G.cyl(0.045, 0.02, 0.28, 12), 13, wood, [0, 0.5, 0]); b.add(G.cap(0.045, 0.2), 13, wood, [0, 0.74, 0]); b.add(G.sph(0.03, 10, 8), 13, wood, [0, -0.05, 0], [0, 0, 0], [1, 0.6, 1]); b.add(G.cyl(0.0225, 0.0225, 0.2, 10), 13, '#2b2f36', [0, 0.07, 0], [0, 0, 0], [1, 1, 1], 'rubber'); b.add(G.cyl(0.0456, 0.0456, 0.05, 14), 13, colors.p, [0, 0.66, 0]); b.add(G.cyl(0.0457, 0.0457, 0.008, 14), 13, '#f2efe6', [0, 0.695, 0]);
+    const wood = look.bat; b.use('wood'); b.add(G.cyl(0.02, 0.017, 0.4, 10), 13, wood, [0, 0.16, 0]); b.add(G.cyl(0.045, 0.02, 0.28, 12), 13, wood, [0, 0.5, 0]); b.add(G.cap(0.045, 0.2), 13, wood, [0, 0.74, 0]); b.add(G.sph(0.034, 14, 10), 13, wood, [0, -0.079, 0], [0, 0, 0], [1, 0.55, 1]); b.add(G.cyl(0.0222, 0.0222, 0.29, 14), 13, '#2b2f36', [0, 0.07, 0], [0, 0, 0], [1, 1, 1], 'rubber'); b.add(G.cyl(0.0456, 0.0456, 0.05, 14), 13, colors.p, [0, 0.66, 0]); b.add(G.cyl(0.0457, 0.0457, 0.008, 14), 13, '#f2efe6', [0, 0.695, 0]);
   }
   return b.build();
 }
@@ -243,14 +243,14 @@ const K = { // 關鍵影格動畫 [秒, 姿勢]
     [0.1, P({ hip: [0.05, 0.53, 0], hr: [0, 0.74, 0], cr: [0.19, -0.04, -0.07], hd: [0.2, -0.2, 0], fL: [0.42, 0.04, 0.02], fR: [-0.27, 0.06, 0.01], bat: [0.14, 1.05, 0.38, -0.74, 0.02, 0.66] })],
     [0.14, P({ hip: [0.08, 0.54, 0], hr: [0, 1.04, 0], cr: [0.17, 0.13, -0.1], hd: [0.27, -0.74, 0], fL: [0.42, 0.04, 0.02], fR: [-0.26, 0.08, 0.03], bat: [0.36, 1.06, 0.34, 0.08, -0.12, 0.98] })],
     [0.19, P({ hip: [0.1, 0.55, 0], hr: [0, 1.32, 0], cr: [0.12, 0.34, -0.1], hd: [0.22, -1.08, 0], fL: [0.42, 0.04, 0.02], fR: [-0.25, 0.1, 0.05], bat: [0.47, 1.1, 0.2, 0.84, 0.06, 0.52] })],
-    [0.26, P({ hip: [0.11, 0.56, 0], hr: [0, 1.52, 0], cr: [0.02, 0.56, -0.06], hd: [0.1, -1.24, 0], fL: [0.42, 0.04, 0.02], fR: [-0.23, 0.12, 0.07], bat: [0.46, 1.2, -0.02, 0.8, 0.48, -0.42] })],
-    [0.36, P({ hip: [0.12, 0.575, 0], hr: [0, 1.64, 0], cr: [-0.08, 0.74, 0], hd: [0.02, -1.36, 0], fL: [0.42, 0.04, 0.02], fR: [-0.21, 0.14, 0.09], bat: [0.38, 1.3, -0.18, -0.1, 0.46, -0.88] })],
-    [0.52, P({ hip: [0.12, 0.585, 0], hr: [0, 1.7, 0], cr: [-0.15, 0.82, 0.03], hd: [-0.02, -1.42, 0], fL: [0.42, 0.04, 0.02], fR: [-0.19, 0.16, 0.11], bat: [0.3, 1.33, -0.2, -0.52, 0.2, -0.82] })],
+    [0.26, P({ hip: [0.11, 0.56, 0], hr: [0, 1.52, 0], cr: [0.02, 0.56, -0.06], hd: [0.1, -1.24, 0], fL: [0.42, 0.04, 0.02], fR: [-0.23, 0.12, 0.07], bat: [0.44, 1.2, 0.0, 0.66, 0.5, -0.56] })],
+    [0.36, P({ hip: [0.12, 0.575, 0], hr: [0, 1.64, 0], cr: [-0.08, 0.74, 0], hd: [0.02, -1.36, 0], fL: [0.42, 0.04, 0.02], fR: [-0.21, 0.14, 0.09], bat: [0.38, 1.3, -0.14, -0.42, 0.4, -0.82] })],
+    [0.52, P({ hip: [0.12, 0.585, 0], hr: [0, 1.7, 0], cr: [-0.15, 0.82, 0.03], hd: [-0.02, -1.42, 0], fL: [0.42, 0.04, 0.02], fR: [-0.19, 0.16, 0.11], bat: [0.32, 1.32, -0.16, -0.66, 0.16, -0.73] })],
     [0.8, P({ hip: [0.1, 0.59, 0], hr: [0, 1.52, 0], cr: [-0.04, 0.56, 0], hd: [-0.04, -1.0, 0], fL: [0.4, 0.04, 0.02], fR: [-0.18, 0.1, 0.1], bat: [0.32, 1.12, 0.06, 0.1, 0.12, -0.98] })],
     [1.15, P({ hip: [0.06, 0.6, 0], hr: [0, 1.2, 0], cr: [0.03, 0.3, 0], hd: [-0.02, -0.5, 0], fL: [0.36, 0.04, 0.02], fR: [-0.18, 0.05, 0.1], bat: [0.34, 0.92, 0.16, 0.5, -0.36, -0.55] })]],
   bunt: [[0, stance], [0.18, P({ hip: [0, 0.48, 0], hr: [0, 1.1, 0], cr: [0.32, 0.1, 0], hd: [-0.1, 0.1, 0], fL: [0.3, 0.04, -0.05], fR: [-0.22, 0.04, 0.16], bat: [0.2, 0.89, 0.25, 0.25, 0.18, 0.95], bunt: 1 })]],
   field: [[0, P({ hip: [0, 0.4, -0.05], cr: [0.9, 0, 0], hd: [-0.6, 0, 0], hL: [0.05, 0.14, 0.5], hR: [-0.1, 0.24, 0.48], fL: [0.32, 0.04, 0.08], fR: [-0.3, 0.04, -0.02] })], [0.22, P({ hip: [0, 0.52, 0], cr: [0.35, -0.2, 0], hd: [-0.2, 0, 0], hL: [0, 0.8, 0.32], hR: [-0.06, 0.82, 0.28], fL: [0.26, 0.04, 0.12], fR: [-0.26, 0.04, 0] })]],
-  catch: [[0, P({ hip: [0, 0.6, 0], cr: [-0.1, 0, 0], hd: [-0.35, 0, 0], hL: [0.12, 1.5, 0.3], hR: [-0.1, 1.25, 0.28], fL: [0.2, 0.04, 0.06], fR: [-0.2, 0.04, 0] })], [0.3, P({ hL: [0.02, 1.0, 0.3], hR: [-0.06, 0.98, 0.28], fL: [0.2, 0.04, 0.06], fR: [-0.2, 0.04, 0] })]],
+  catch: [[0, P({ hip: [0, 0.6, 0], cr: [-0.1, 0, 0], hd: [-0.35, 0, 0], hL: [0.12, 1.5, 0.3], hR: [-0.2, 1.2, 0.26], fL: [0.2, 0.04, 0.06], fR: [-0.2, 0.04, 0] })], [0.2, P({ hip: [0, 0.6, 0], hL: [0.1, 1.08, 0.34], hR: [-0.27, 1.0, 0.2], fL: [0.2, 0.04, 0.06], fR: [-0.2, 0.04, 0] })], [0.36, P({ hL: [0.02, 1.0, 0.3], hR: [-0.06, 0.98, 0.28], fL: [0.2, 0.04, 0.06], fR: [-0.2, 0.04, 0] })]],
   throw: [[0, P({ hip: [0, 0.6, -0.04], hr: [0, -0.8, 0], cr: [-0.06, -0.3, 0], hd: [0, 1, 0], hL: [0.05, 1.05, 0.45], hR: [-0.35, 1.12, -0.3], fL: [0.1, 0.12, 0.3], fR: [-0.1, 0.04, -0.15] })], [0.16, P({ hip: [0, 0.54, 0.1], hr: [0, -0.4, 0], cr: [-0.12, -0.35, 0], hd: [0, 0.7, 0], hL: [0.2, 1, 0.5], hR: [-0.34, 1.28, -0.12], fL: [0.08, 0.04, 0.46], fR: [-0.1, 0.05, -0.2] })], [0.25, P({ hip: [0, 0.52, 0.2], hr: [0.1, 0.25, 0], cr: [0.28, 0.35, 0], hd: [-0.2, -0.4, 0], hL: [0.36, 0.8, 0.2], hR: [-0.32, 1.3, 0.62], fL: [0.08, 0.04, 0.46], fR: [-0.14, 0.12, -0.2] })], [0.45, P({ hip: [0, 0.54, 0.24], hr: [0.15, 0.5, 0], cr: [0.5, 0.3, 0], hd: [-0.4, -0.5, 0], hL: [0.4, 0.7, 0.1], hR: [0.1, 0.5, 0.82], fL: [0.08, 0.04, 0.46], fR: [-0.22, 0.2, 0.05] })], [0.8, ready]],
   under: [[0, P({ hip: [0, 0.57, 0], cr: [-0.06, 0, 0], hd: [-0.5, 0, 0], hL: [0.2, 1.36, 0.34], hR: [-0.18, 1.12, 0.32], fL: [0.22, 0.04, 0.08], fR: [-0.22, 0.04, -0.04] })]],
   low: [[0, P({ hip: [0, 0.4, -0.05], cr: [0.86, 0, 0], hd: [-0.68, 0, 0], hL: [0.08, 0.16, 0.5], hR: [-0.18, 0.3, 0.44], fL: [0.32, 0.04, 0.08], fR: [-0.3, 0.04, -0.02] })]],
@@ -351,15 +351,15 @@ function mirror(p) { for (const [l, r] of [['hL', 'hR'], ['fL', 'fR']]) { const 
 const REACH = new Set(['ready', 'under', 'low', 'hold', 'stretch', 'catch', 'field', 'dive', 'jump', 'crouch', 'mitt', 'run']);
 const DOWN = V(0, -1, 0), UP = V(0, 1, 0), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v1 = V(), v2 = V(), v3 = V(), v4 = V(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4();
 // 兩段式 IK；target 與 pole 都在 parent 空間
-function ik(up, lo, len, target, pole) {
-  const s = up.position; v1.subVectors(target, s); let d = v1.length(); const max = len * 2 * 0.997; if (d > max) { v1.multiplyScalar(max / d); d = max; } if (d < 0.08) { v1.set(0, -0.08, 0); d = 0.08; }
-  const h = Math.sqrt(Math.max(0, len * len - (d * d) / 4)); v2.copy(v1).normalize(); v3.copy(pole).addScaledVector(v2, -pole.dot(v2)); if (v3.lengthSq() < 1e-6) v3.set(0, 0, 1); v3.normalize(); v4.copy(v1).multiplyScalar(0.5).addScaledVector(v3, h);
+function ik(up, lo, len, target, pole, l2 = len) {
+  const s = up.position; v1.subVectors(target, s); let d = v1.length(); const max = (len + l2) * 0.997; if (d > max) { v1.multiplyScalar(max / d); d = max; } if (d < 0.08) { v1.set(0, -0.08, 0); d = 0.08; }
+  const e = l2 === len ? d / 2 : Math.max(-len, Math.min(len, (d * d + len * len - l2 * l2) / (2 * d))), h = Math.sqrt(Math.max(0, len * len - e * e)); v2.copy(v1).normalize(); v3.copy(pole).addScaledVector(v2, -pole.dot(v2)); if (v3.lengthSq() < 1e-6) v3.set(0, 0, 1); v3.normalize(); v4.copy(v1).multiplyScalar(e / d).addScaledVector(v3, h);
   up.quaternion.setFromUnitVectors(DOWN, v2.copy(v4).normalize()); v2.subVectors(v1, v4).normalize().applyQuaternion(q1.copy(up.quaternion).invert()); lo.quaternion.setFromUnitVectors(DOWN, v2);
 }
 
 // ---------- 防穿模 ----------
 // 軀幹、骨盆、頭各用一個橢球近似（胸骨座標），手肘與手若落在裡面就推到表面
-const HC = V(0, 0.215, -0.01), TC = V(0, 0.17, 0), HP = V(0, 0.44, 0), hqi = new THREE.Quaternion(), hipC = V(), w1 = V(), w2 = V(), w3 = V(), w4 = V(), w5 = V(), w6 = V(), wS = V();
+const BRIM = V(0, 0.27, 0.24), HC = V(0, 0.215, -0.01), TC = V(0, 0.17, 0), HP = V(0, 0.44, 0), hqi = new THREE.Quaternion(), hipC = V(), w1 = V(), w2 = V(), w3 = V(), w4 = V(), w5 = V(), w6 = V(), wS = V();
 class Hull {
   constructor(role, w, look = {}) { this.X = []; if (role !== 'd') { if (look.beard >= 4) this.X.push([V(0, look.beard === 5 ? 0 : 0.035, 0.12), V(0.15, look.beard === 5 ? 0.13 : 0.085, 0.115)]); } this.T = V(0.2146 * w, 0.288, 0.1702 * w + (role === 'c' ? 0.035 : 0)); this.P = V(0.209 * w, 0.145, 0.182 * w + (look.belly || 0) * 0.02); this.H = role === 'd' ? V(0.285, 0.285, 0.285) : V(0.275, 0.285, 0.275); if (role === 'd') this.P.set(0.3 * w, 0.14, 0.28 * w); }
   pose(ch, hd) { this.hd = hd; hqi.copy(hd.quaternion).invert(); hipC.set(0, -0.1, 0).applyQuaternion(q2.copy(ch.quaternion).invert()); }
@@ -371,10 +371,10 @@ class Hull {
 }
 const NEAR = ARM * 2 * 0.62, SWV = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.55, -1.55, 1.9, -1.9, 2.3, -2.3];
 // 選一個不會讓手肘與前臂插進身體的旋轉角，並隨時間平滑
-function arm(up, lo, target, pole, hull, st, i, free) {
-  const s = up.position; w3.subVectors(target, s); let d = w3.length(); if (free && d < NEAR) { const k = (NEAR - d) / NEAR; w3.y -= 0.05 * k; w3.z += 0.12 * k; w3.setLength(NEAR - (NEAR - d) * 0.22); target.copy(w3).add(s); hull.push(target, 0.06); w3.subVectors(target, s); d = w3.length(); } const max = ARM * 1.994; if (d > max) { w3.multiplyScalar(max / d); d = max; } const h = Math.sqrt(Math.max(0, ARM * ARM - (d * d) / 4)), n = wS.copy(w3).normalize(); w4.copy(pole).addScaledVector(n, -pole.dot(n)); if (w4.lengthSq() < 1e-6) w4.set(0, 0, 1).addScaledVector(n, -n.z); w4.normalize();
-  let best = 0, bc = 1e9; for (const a of SWV) { w5.copy(w4).applyAxisAngle(n, a).multiplyScalar(h).addScaledVector(w3, 0.5).add(s); const c = hull.depth(w5, 0.055) * 1.3 + hull.depth(w6.lerpVectors(s, w5, 0.72), 0.03) + hull.depth(w6.lerpVectors(w5, target, 0.35), 0.055) + hull.depth(w6.lerpVectors(w5, target, 0.7), 0.055) + Math.abs(a) * 0.006 + Math.abs(a - st[i]) * 0.004; if (c < bc) { bc = c; best = a; } }
-  st[i] = st.on ? st[i] + (best - st[i]) * (st.k ?? 0.6) : best; w5.copy(w4).applyAxisAngle(n, st[i]); ik(up, lo, ARM, target, w5);
+function arm(up, lo, target, pole, hull, st, i, free, l2 = ARM) {
+  const s = up.position; w3.subVectors(target, s); let d = w3.length(); if (free && d < NEAR) { const k = (NEAR - d) / NEAR; w3.y -= 0.05 * k; w3.z += 0.12 * k; w3.setLength(NEAR - (NEAR - d) * 0.22); target.copy(w3).add(s); hull.push(target, 0.06); w3.subVectors(target, s); d = w3.length(); } const max = (ARM + l2) * 0.997; if (d > max) { w3.multiplyScalar(max / d); d = max; } const e = Math.max(-ARM, Math.min(ARM, (d * d + ARM * ARM - l2 * l2) / (2 * Math.max(d, 0.05)))), mid = e / Math.max(d, 0.05), h = Math.sqrt(Math.max(0, ARM * ARM - e * e)), n = wS.copy(w3).normalize(); w4.copy(pole).addScaledVector(n, -pole.dot(n)); if (w4.lengthSq() < 1e-6) w4.set(0, 0, 1).addScaledVector(n, -n.z); w4.normalize();
+  let best = 0, bc = 1e9; for (const a of SWV) { w5.copy(w4).applyAxisAngle(n, a).multiplyScalar(h).addScaledVector(w3, mid).add(s); const c = hull.depth(w5, 0.055) * 1.3 + hull.depth(w6.lerpVectors(s, w5, 0.72), 0.03) + hull.depth(w6.lerpVectors(w5, target, 0.35), 0.055) + hull.depth(w6.lerpVectors(w5, target, 0.7), 0.055) + Math.abs(a) * 0.006 + Math.abs(a - st[i]) * 0.004; if (c < bc) { bc = c; best = a; } }
+  st[i] = st.on ? st[i] + (best - st[i]) * (st.k ?? 0.6) : best; w5.copy(w4).applyAxisAngle(n, st[i]); ik(up, lo, ARM, target, w5, l2);
 }
 
 // 依球員真實特徵決定外型：身高、體重、膚色、髮色、鬍子、髮型、眼鏡、臉長（src/data/looks.json）
@@ -398,7 +398,7 @@ export class Character {
     PARENT.forEach((p, i) => { if (p >= 0) { this.bones[p].add(this.bones[i]); this.bones[i].position.subVectors(BIND[i], BIND[p]); } else this.bones[i].position.copy(BIND[i]); });
     const roots = new THREE.Group(); roots.add(this.bones[0], this.bones[13]); this.body = roots; this.group.add(roots); this.scale = 1.12 * (this.look.tall || 1 + (((h >>> 23) % 9) - 4) * 0.01); roots.scale.setScalar(this.scale);
     const inv = BIND.map(p => new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z)); const skel = new THREE.Skeleton(this.bones, inv);
-    this.spec = { colors: player.suit || team.colors, role, look: this.look, lefty: this.lefty, home }; this.geos = {}; const geo = this.detail(role === 'd'); this.hull = new Hull(role, this.look.wide, this.look); this.sw = [0, 0];
+    this.spec = { colors: player.suit || team.colors, role, look: this.look, lefty: this.lefty, home }; this.geos = {}; const geo = this.detail(role === 'd'); this.hull = new Hull(role, this.look.wide, this.look); this.sw = Object.assign([0, 0], role === 'b' ? { k: 0.9 } : {});
     this.mesh = new THREE.SkinnedMesh(geo, bodyMat); this.line = new THREE.SkinnedMesh(geo, lineMat); for (const m of [this.mesh, this.line]) { m.frustumCulled = false; m.bind(skel, new THREE.Matrix4()); roots.add(m); }
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.tex = decal(player, team, home, role); const dm = new THREE.MeshStandardMaterial({ map: this.tex, transparent: true, roughness: 0.8, envMapIntensity: 0.5, polygonOffset: true, polygonOffsetFactor: -2 }); this.decal = new THREE.Mesh(jerseyGeo(this.look), dm); if (role === 'f' || role === 'b' || role === 'r' || role === 'm') { this.crest = new THREE.Mesh(crestGeo(isCap(role)), dm); this.bones[2].add(this.crest); } this.bones[1].add(this.decal);
@@ -408,7 +408,7 @@ export class Character {
   detail(hi) { this.hi = hi; const g = (this.geos[+hi] ||= buildGeometry({ ...this.spec, hi })); if (this.mesh) { this.mesh.geometry = g; this.line.geometry = g; } return g; }
   // s: {anim, at, batSide, ball(世界座標，可選), aimY, fist}
   apply(s) {
-    const B0 = this.bones, c = { ld: s.ld, seed: this.seed, fist: s.fist, v: s.v, ph: s.ph };
+    this.dt = s.dt ?? 0.016; const B0 = this.bones, c = { ld: s.ld, seed: this.seed, fist: s.fist, v: s.v, ph: s.ph };
     samplePose(s.anim, s.at, c, this.pose); if (s.anim === 'swing' && this.pose.bat) { const k = Math.max(0, 1 - Math.abs(s.at - 0.14) / 0.1), y = THREE.MathUtils.clamp((s.aimY ?? 0.85) / this.scale, 0.3, 1.35); this.pose.bat[1] = lerp(this.pose.bat[1], y + 0.04, k); this.pose.hip[1] -= k * Math.max(0, 0.75 - y) * 0.35; this.pose.cr[0] += k * Math.max(0, 0.8 - y) * 0.5; }
     const mir = (this.mir = this.role === 'b' ? s.batSide === 'L' : this.lefty); if (mir) mirror(this.pose);
     { const R0 = this.pose.root, n = this.rn ||= [0, 0, 0], q = 0.72 * this.scale; if (s.anim !== this.anim) { this.rp = this.started ? [Math.atan2(Math.sin(n[0]), Math.cos(n[0])), n[1], n[2]] : [0, 0, 0]; this.ru = 0; }
@@ -420,18 +420,59 @@ export class Character {
     const hip = B0[0], ch = B0[1]; hip.position.set(...p.hip); hip.rotation.set(p.hr[0], p.hr[1], p.hr[2], 'YXZ'); ch.rotation.set(p.cr[0], p.cr[1], p.cr[2], 'YXZ'); B0[2].rotation.set(p.hd[0], p.hd[1], p.hd[2], 'YXZ');
     hip.updateMatrix(); ch.updateMatrix(); m1.multiplyMatrices(hip.matrix, ch.matrix).invert(); m2.copy(hip.matrix).invert();
     let hL = v5.set(...p.hL), hR = v6.set(...p.hR);
-    if (p.bat && this.role === 'b') { const b = B0[13], d = v7.set(p.bat[3], p.bat[4], p.bat[5]).normalize(); b.position.set(p.bat[0], p.bat[1], p.bat[2]); b.quaternion.setFromUnitVectors(UP, d); this.clearBat(b.position, d, p.bunt ? 0.42 : 0.13, m1, hip, ch); const lowIsL = !mir; const a = v5.copy(b.position), e = v6.copy(b.position).addScaledVector(d, p.bunt ? 0.42 : 0.13); if (!lowIsL) { v8.copy(a); a.copy(e); e.copy(v8); } hL = a; hR = e; for (let i = 0; i < 3; i++) { p.hL[i] = a.getComponent(i); p.hR[i] = e.getComponent(i); } b.visible = true; b.scale.setScalar(1); }
+    if (p.bat && this.role === 'b') { const b = B0[13], d = v7.set(p.bat[3], p.bat[4], p.bat[5]).normalize(); b.position.set(p.bat[0], p.bat[1], p.bat[2]); b.quaternion.setFromUnitVectors(UP, d); this.clearBat(b.position, d, p.bunt ? 0.42 : 0.13, m1, hip, ch); this.reachBat(b.position, d, p.bunt ? 0.42 : 0.13, m1, hip, ch, mir); const lowIsL = !mir; const a = v5.copy(b.position), e = v6.copy(b.position).addScaledVector(d, p.bunt ? 0.42 : 0.13); if (!lowIsL) { v8.copy(a); a.copy(e); e.copy(v8); } hL = a; hR = e; for (let i = 0; i < 3; i++) { p.hL[i] = a.getComponent(i); p.hR[i] = e.getComponent(i); } b.visible = true; b.scale.setScalar(1); }
     else if (this.role === 'b' && s.anim.startsWith('cast_')) { const b = B0[13], h = mir ? hL : hR, k = mir ? 1 : -1, d = v7.set(h.x - k * 0.2, h.y - 0.95, h.z).normalize(); d.y += 0.75; d.z += 0.12; d.normalize(); b.position.copy(h); b.quaternion.setFromUnitVectors(UP, d); b.visible = true; b.scale.setScalar(1); } // 出招時單手握棒
     else B0[13].scale.setScalar(0.0001);
     // 接球時手套提早伸向球，接到後慢慢收回；位移量做平滑，不會一格就跳過去
     { const ro = (this.ro ||= V()), kd = s.dt ?? dt, g = this.lefty ? hR : hL, want = v9.set(0, 0, 0); let on = false;
       if (s.ball && REACH.has(s.anim)) { this.group.updateMatrixWorld(); v8.copy(s.ball); this.body.worldToLocal(v8); const dist = v8.distanceTo(v7.set(0, 1, 0.1)), k = THREE.MathUtils.clamp(((s.reach ?? 1.7) + 1.3 - dist) / 1.5, 0, 1); if (k > 0) { on = true; v7.set(0, 1.1 + Math.max(0, p.hip[1] - 0.64), 0); const o = want.subVectors(v8, v7); if (o.length() > 0.72) o.setLength(0.72); o.add(v7).sub(g).multiplyScalar(k * k * (3 - 2 * k)); } }
       want.sub(ro); const l = want.length(), mx = (on ? 13 : 6) * kd; want.multiplyScalar(1 - Math.exp(-(on ? 34 : 13) * kd)); if (want.length() > mx) want.setLength(mx); if (l > 1e-5) ro.add(want); g.add(ro); }
-    hL.applyMatrix4(m1); hR.applyMatrix4(m1); this.sw.on = this.moving; this.moving = true;
-    if (Character.solid) { this.hull.pose(ch, B0[2]); const held = p.bat && this.role === 'b', gl = this.role === 'f' || this.role === 'c', rad = l => (this.role === 'd' ? 0.12 : gl && l !== this.lefty ? 0.085 : 0.062); if (!held) { this.hull.push(hL, rad(true)); this.hull.push(hR, rad(false)); if (this.role === 'd') { const k = 0.15 - hL.x; if (k > 0) hL.x += k; const j = 0.15 + hR.x; if (j > 0) hR.x -= j; } } const a = this.role === 'a'; arm(B0[3], B0[4], hL, a ? pLa : pL, this.hull, this.sw, 0, !held); arm(B0[5], B0[6], hR, a ? pRa : pR, this.hull, this.sw, 1, !held); }
-    else { ik(B0[3], B0[4], ARM, hL, pL); ik(B0[5], B0[6], ARM, hR, pR); }
+    hL.applyMatrix4(m1); hR.applyMatrix4(m1); this.sw.on = this.moving; this.moving = true; const qc = hq0.copy(hip.quaternion).multiply(ch.quaternion);
+    if (Character.solid) {
+      this.hull.pose(ch, B0[2]); const held = p.bat && this.role === 'b', gl = this.role === 'f' || this.role === 'c', rad = l => (this.role === 'd' ? 0.12 : gl && l !== this.lefty ? 0.085 : 0.062);
+      if (!held) { this.hull.push(hL, rad(true)); this.hull.push(hR, rad(false)); if (this.role === 'd') { const k = 0.15 - hL.x; if (k > 0) hL.x += k; const j = 0.15 + hR.x; if (j > 0) hR.x -= j; } }
+      const a = this.role === 'a', poleL = a ? pLa : pL, poleR = a ? pRa : pR;
+      if (this.role === 'b' && B0[13].visible && B0[13].scale.x > 0.5) { // 手指真的繞著握把，前臂再接到手腕
+        const d = hd0.set(0, 1, 0).applyQuaternion(B0[13].quaternion).applyQuaternion(hq1.copy(qc).invert()).normalize();
+        this.grab(3, hL, held || mir ? d : null, poleL, 0); this.grab(5, hR, held || !mir ? d : null, poleR, 1);
+      } else if (gl) this.mittens(s, hL, hR, qc, poleL, poleR, ch);
+      else { this.grab(3, hL, null, poleL, 0); this.grab(5, hR, null, poleR, 1); }
+    } else { ik(B0[3], B0[4], ARM, hL, pL); ik(B0[5], B0[6], ARM, hR, pR); }
     v5.set(...p.fL).applyMatrix4(m2); v7.set(0.12, 0.1, 1); ik(B0[7], B0[8], LEG, v5, v7); v6.set(...p.fR).applyMatrix4(m2); v7.set(-0.12, 0.1, 1); ik(B0[10], B0[11], LEG, v6, v7);
     for (const [t, sh, f, sd] of [[7, 8, 9, 1], [10, 11, 12, -1]]) { q2.copy(hip.quaternion).multiply(B0[t].quaternion).multiply(B0[sh].quaternion).invert(); const a0 = Math.max(0, Math.min(1, ((sd > 0 ? p.fL[1] : p.fR[1]) - 0.07) / 0.2)), air = a0 * a0 * (3 - 2 * a0); q1.setFromEuler(eu.set(air * (0.5 + p.hr[0]), sd * 0.22 + p.hr[1] * 0.7, 0)); B0[f].quaternion.copy(q2.multiply(q1)); }
+  }
+  // 一隻手：d 是握把方向（胸骨座標），沒有就讓手順著前臂
+  grab(u, at, d, pole, i) {
+    const B0 = this.bones, up = B0[u], lo = B0[u + 1], hb = B0[i ? 16 : 15]; if (!d) { arm(up, lo, at, pole, this.hull, this.sw, i, true); hb.quaternion.identity(); return; }
+    const keep = this.sw[i], was = this.sw.on, A = hv1.set(i ? 0.03 : -0.03, WRIST - 0.262, 0), W = hv5; arm(up, lo, hv4.copy(at), pole, this.hull, this.sw, i, false, WRIST);
+    for (let n = 0; n < 3; n++) { this.sw[i] = keep; this.sw.on = was; this.elbow(up, hv2); hv8.copy(hv2.sub(n ? W : at)).normalize(); this.frame(this.roll(hv2, d, i, n, was), d, hq2); { const y = hv2.set(0, 1, 0).applyQuaternion(hq2), a = Math.acos(Math.max(-1, Math.min(1, y.dot(hv8)))), ax = hv6.crossVectors(y, hv8); if (ax.lengthSq() > 1e-6) hq2.premultiply(hq4.setFromAxisAngle(ax.normalize(), Math.min(0.3, a * 0.5))); } // 握把斜過掌心，手腕少折一點
+      W.copy(A).applyQuaternion(hq2).negate().add(at); arm(up, lo, hv4.copy(W), pole, this.hull, this.sw, i, false, WRIST); }
+    hb.quaternion.copy(up.quaternion).multiply(lo.quaternion).invert().multiply(hq2);
+  }
+  // 手繞著握把轉的角度跟著前一格慢慢走，前臂剛好順著球棒時才不會突然翻面
+  roll(t, d, i, n, on) {
+    const R = (this.rollN ||= [V(), V()])[i], P = (this.rollP ||= [V(), V()])[i]; if (!n) P.copy(R); t.addScaledVector(d, -t.dot(d)); const p = hv6.copy(P).addScaledVector(d, -P.dot(d)), l = t.length();
+    if (on && p.lengthSq() > 1e-4) { p.normalize(); const a = Math.atan2(hv7.crossVectors(p, t).dot(d), p.dot(t)), k = 1 - Math.exp(-45 * (this.dt ?? 0.016) * Math.min(1, l / 0.09)), m = 36 * (this.dt ?? 0.016); t.copy(p.applyAxisAngle(d, Math.max(-m, Math.min(m, a * k)))); }
+    R.copy(t); return t.normalize();
+  }
+  elbow(up, out) { return out.set(0, -ARM, 0).applyQuaternion(up.quaternion).add(up.position); }
+  // 以 z 為準、y 盡量朝 toward 的方向
+  frame(toward, z, out) { const y = hv6.copy(toward).addScaledVector(z, -toward.dot(z)); if (y.lengthSq() < 1e-4) y.set(0, 1, 0).addScaledVector(z, -z.y); y.normalize(); const x = hv7.crossVectors(y, z).normalize(); return out.setFromRotationMatrix(hm.makeBasis(x, y, z)); }
+  // 手套：接球時掌心朝向來球或前方；雙手靠攏時掌心迎向傳球手，讓它停在手套窩裡
+  mittens(s, hL, hR, qc, poleL, poleR, ch) {
+    const B0 = this.bones, gi = this.lefty ? 1 : 0, u = gi ? 5 : 3, o = gi ? 3 : 5, G = gi ? hR : hL, H = gi ? hL : hR, sx = gi ? -1 : 1, up = B0[u], lo = B0[u + 1], hb = B0[gi ? 16 : 15], inv = hq1.copy(qc).invert(), gp = gi ? poleR : poleL, hp = gi ? poleL : poleR, on = this.sw.on;
+    const T = PALMS[s.anim], face = T ? 1 : 0, dist = G.distanceTo(H), tog = sm01((0.3 - dist) / 0.13) * (T ? (T[4] ? sm01(((s.at ?? 0) - T[4]) / 0.16) : 0) : 1), keep = this.sw[gi]; arm(up, lo, hv4.copy(G), gp, this.hull, this.sw, gi, true); const f = this.elbow(up, hv2).negate().add(G).normalize(), qf = hq3.copy(up.quaternion).multiply(lo.quaternion);
+    const n = hv3.set(0, 0, 0), tall = hv0.copy(G).applyQuaternion(qc).y + ch.position.y + B0[0].position.y; let w = face; if (T) n.set(T[0] * sx, T[1], T[2]).normalize().applyQuaternion(inv);
+    if (tog > 0) { const m = hv0.set(-0.34 * sx, 0.2, -0.04).sub(G).normalize(); if (w) n.lerp(m, tog).normalize(); else n.copy(m); w = Math.max(w, tog); } let k = w;
+    if (w > 0) { const y = hv0.set(0, 1, 0).applyQuaternion(inv).multiplyScalar((T && T[3] ? 0 : Math.max(-1, Math.min(1, (tall - 0.55) * 5))) * (1 - tog * 0.45)).add(f).negate(); this.frame(y, n, hq2); hq2.copy(hq4.copy(qf).slerp(hq2, k)); } else hq2.copy(qf);
+    { const y = hv0.set(0, 1, 0).applyQuaternion(hq2), bend = Math.acos(Math.max(-1, Math.min(1, -y.dot(f)))); if (bend > BEND) { const ax = hv6.crossVectors(y, hv7.copy(f).negate()).normalize(); hq2.premultiply(hq4.setFromAxisAngle(ax, bend - BEND)); } } // 手腕彎不超過這個角度
+    const kd = s.dt ?? 0.016; if (this.gq && on) { hq4.copy(this.gq).premultiply(inv); hq2.copy(hq4.slerp(hq2, 1 - Math.exp(-22 * kd))); } (this.gq ||= new THREE.Quaternion()).copy(qc).multiply(hq2);
+    for (let n = 0; n < 3; n++) for (const [x, y] of TIPS) { const tip = hv5.set(x * sx, y, 0.0).applyQuaternion(hq2).add(G), d = hv6.copy(tip); this.hull.push(d, this.role === 'c' ? 0.085 : 0.05); if (this.role === 'f') { const e = hv7.copy(d).sub(HP).applyQuaternion(hqi).sub(BRIM), l = Math.hypot(e.x / 0.24, e.y / 0.13, e.z / 0.27); if (l < 1) d.addScaledVector(hv0.set(0, -0.25, 1).normalize().applyQuaternion(this.hull.hd.quaternion), (1 - l) * 0.26); } G.add(d.sub(tip)); } // 指尖不碰臉與護具
+    const pw = this.pw = (this.pw ?? w) + (w - (this.pw ?? w)) * (on ? 1 - Math.exp(-22 * kd) : 1); hv5.copy(PALM).applyQuaternion(hq2).negate().add(G); hv6.set(0, -(ARM - WRIST), 0).applyQuaternion(qf).negate().add(G); hv5.lerpVectors(hv6, hv5, pw);
+    this.sw[gi] = keep; this.sw.on = on; arm(up, lo, hv4.copy(hv5), gp, this.hull, this.sw, gi, false, WRIST); hb.quaternion.copy(up.quaternion).multiply(lo.quaternion).invert().multiply(hq2);
+    // 傳球手：進到手套範圍就停在掌心前面
+    const wr = this.elbow(up, hv2).add(hv3.set(0, -WRIST, 0).applyQuaternion(hq3.copy(up.quaternion).multiply(lo.quaternion))), qi = hq4.copy(hq2).invert(), L = hv0.copy(H).sub(wr).applyQuaternion(qi), r = Math.hypot(L.x / 0.2, (L.y + 0.1) / 0.21); if (r < 1 && L.z < 0.098 && L.z > -0.2) { const q = sm01((1 - r) / 0.25) * tog; L.x += (-0.2 * sx - L.x) * (1 - sm01((tog - 0.55) / 0.45)) * sm01((1 - r) / 0.25); L.z += (0.098 - L.z) * q; L.x += (0 - L.x) * q * 0.55; L.y += (-0.085 - L.y) * q * 0.55; H.copy(L.applyQuaternion(hq2).add(wr)); }
+    this.grab(o, H, null, hp, gi ? 0 : 1);
   }
   // 接手另一個模型的姿勢（打者變跑者），避免畫面跳一下
   adopt(o) { blend(o.cur, o.cur, 0, this.cur); this.cur.bat = null; this.anim = ''; this.soft = true; this.started = true; this.lastAt = 0; this.sw[0] = o.sw[0]; this.sw[1] = o.sw[1]; }
@@ -440,11 +481,22 @@ export class Character {
     if (!Character.solid) return; this.hull.pose(ch, this.bones[2]); const move = V(), rot = new THREE.Quaternion().copy(hip.quaternion).multiply(ch.quaternion);
     for (let n = 0; n < 6; n++) { let big = 0; for (const [y, r] of [[0, 0.055], [gap, 0.055], [0.3, 0.03], [0.45, 0.035], [0.6, 0.045], [0.75, 0.045]]) { const a = w6.copy(pos).addScaledVector(d, y).applyMatrix4(toChest), o = a.clone(); this.hull.push(a, r); const q = a.sub(o); if (q.length() > big) { big = q.length(); move.copy(q); } } if (big < 0.002) break; pos.add(move.applyQuaternion(rot)); }
   }
+  // 雙手搆不到握把時，把球棒往身體拉回來；拉回後再確認沒有插進身體
+  reachBat(pos, d, gap, toChest, hip, ch, mir) {
+    if (!Character.solid) return; const rot = hq0.copy(hip.quaternion).multiply(ch.quaternion), D = hv0.copy(d).applyQuaternion(hq1.copy(rot).invert()), max = (ARM + WRIST) * 0.985, P = hv1.copy(pos).applyMatrix4(toChest), o = hv5.copy(P);
+    for (let n = 0; n < 14; n++) { let ok = true; for (const [i, y] of [[mir ? 1 : 0, 0], [mir ? 0 : 1, gap]]) { const S = hv2.copy(this.bones[i ? 5 : 3].position), at = hv3.copy(P).addScaledVector(D, y), u = hv4.subVectors(S, at); u.addScaledVector(D, -u.dot(D)).normalize(); at.addScaledVector(u, 0.066); const l = u.subVectors(S, at).length(); if (l > max) { P.addScaledVector(u, (l - max) / l); ok = false; } }
+      for (const y of [0, gap]) { const a = hv3.copy(P).addScaledVector(D, y), b = hv4.copy(a); this.hull.push(a, 0.055); P.add(a.sub(b)); } if (ok) break; }
+    pos.add(P.sub(o).applyQuaternion(rot));
+  }
   // 手中球位置（世界座標）
-  hand(which, out) { const b = this.bones[which === 'L' ? 4 : 6]; b.updateWorldMatrix(true, false); return out.set(0, -0.28, 0.04).applyMatrix4(b.matrixWorld); }
+  hand(which, out) { const b = this.bones[which === 'L' ? 15 : 16], g = (this.role === 'f' || this.role === 'c') && (which === 'L') !== this.lefty; b.updateWorldMatrix(true, false); return (g ? out.set(0, PALM.y - 0.004, 0.066) : out.set(0, -0.08, 0.04)).applyMatrix4(b.matrixWorld); }
   throwHand(out) { return this.hand(this.lefty ? 'L' : 'R', out); } gloveHand(out) { return this.hand(this.lefty ? 'R' : 'L', out); }
   batTip(out, k = 0.8) { const b = this.bones[13]; b.updateWorldMatrix(true, false); return out.set(0, k, 0).applyMatrix4(b.matrixWorld); }
   dispose() { for (const g of Object.values(this.geos)) g.dispose(); this.tex.dispose(); this.decal.material.dispose(); this.decal.geometry.dispose(); this.crest?.geometry.dispose(); this.mesh.skeleton.dispose(); this.group.removeFromParent(); }
 }
 Character.solid = true;
+const PALM = V(0, -0.098, 0.05), BEND = 1.25, TIPS = [[0, -0.13], [-0.13, -0.05], [0.1, -0.07]], sm01 = u => { const k = Math.max(0, Math.min(1, u)); return k * k * (3 - 2 * k); };
+// 各動作的掌心方向 [左右, 上下, 前後, 手指順著前臂, 幾秒後才把球收回懷裡（0=一直朝前）]
+const PALMS = { ready: [0, 0.5, 1], under: [0, 0.75, 0.65], low: [0, 0.6, 1], field: [0, 0.6, 1, 0, 0.12], stretch: [0, 0.1, 1, 0, 0.14], catch: [0, 0.1, 1, 0, 0.14], dive: [0, 1, 0.45, 1], jump: [0, 0.15, 1], tag: [0, 0.1, 1], crouch: [0, 0.05, 1], mitt: [0, 0.05, 1, 0, 0.2] };
+const hd0 = V(), hv0 = V(), hv1 = V(), hv2 = V(), hv3 = V(), hv4 = V(), hv5 = V(), hv6 = V(), hv7 = V(), hv8 = V(), hq0 = new THREE.Quaternion(), hq1 = new THREE.Quaternion(), hq2 = new THREE.Quaternion(), hq3 = new THREE.Quaternion(), hq4 = new THREE.Quaternion(), hm = new THREE.Matrix4();
 const v5 = V(), v6 = V(), v7 = V(), v8 = V(), v9 = V(), pL = V(0.55, -0.5, -0.65), pR = V(-0.55, -0.5, -0.65), pLa = V(0.34, -1, -0.12), pRa = V(-0.34, -1, -0.12), eu = new THREE.Euler();

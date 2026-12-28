@@ -1,5 +1,5 @@
 // 場上活球模擬：守備、跑壘、傳球、判定。純邏輯，60Hz。
-import { BASES, MOUND, BASE_LEN, FENCE_H, fenceDist, angOf } from './field.js';
+import { BASES, MOUND, BASE_LEN, fenceH, fenceDist, angOf } from './field.js';
 import { isFair } from './field.js';
 const GAMBLE = { min: 0.9, max: 3, boost: 1.1, late: 24 }; // 飛撲選擇：最少思考秒數、最多缺幾公尺、拚命衝刺倍率、最晚幾格前決定
 import { flyPath, at, DT, HZ } from './flight.js';
@@ -159,8 +159,8 @@ export class Play {
         else if (o.y >= 2.35 && o.y < 3.35 && d - 0.7 <= run) dive = { i, x: o.x, z: o.z, y: o.y, mode: 'jump', air, slack: run - d };
       }
     }
-    if (P.hr > this.pi && !P.grd && P.hrY < FENCE_H + 1.15 && OF[f.pos]) { // 沒收全壘打
-      const i = P.hr - 1; at(P, i, o); const t = (i - this.pi) * DT, d = hyp(o.x - f.x, o.z - f.z);
+    if (P.hr > this.pi && !P.grd && OF[f.pos] && (at(P, P.hr - 1, o), P.hrY < Math.min(4.35, fenceH(angOf(o.x, o.z)) + 1.15))) { // 沒收全壘打；高牆跳不到
+      const i = P.hr - 1; const t = (i - this.pi) * DT, d = hyp(o.x - f.x, o.z - f.z);
       if (d - 1.4 <= Math.max(0, t - avail) * f.spd) return { i, x: o.x * 0.99, z: o.z * 0.99, y: o.y, mode: 'rob', air: true, slack: 0 };
     }
     if (dive?.mode === 'dive' && dive.air && this.dive1?.st === 'no') dive = null;

@@ -8,7 +8,8 @@ import { WX_CHOICES } from '../engine/weather.js';
 import { allStarLineup, autoAllStar, autoLineup, validateLineup } from './lineup.js';
 
 const storageKey = 'bb.allstar.v1';
-const leagues = [['CPBL', '中職'], ['NPB', '日職'], ['MLB', '美職']];
+const leagues = [['CPBL', '中職'], ['NPB', '日職'], ['MLB', '美職'], ['STAR', '明星賽'], ['CPBL2', '中職二軍'], ['NPB2', '日職二軍'], ['AAA', '美職 3A']];
+const starLeague = 'STAR'; // 明星隊的球員都在原球隊裡，名鑑與組隊時不重複列出
 const customLeague = 'ALLSTAR';
 const positionNames = {
   P: '投手', C: '捕手', '1B': '一壘手', '2B': '二壘手', '3B': '三壘手',
@@ -192,7 +193,7 @@ function playerBrowser(entries, teams, onPick, { getPickState, label = '球員�
   }
 
   const filters = el('div', 'mn-filters', field('搜尋', search),
-    field('聯盟', select([['', '全部聯盟'], ...leagues], league, value => {
+    field('聯盟', select([['', '全部聯盟'], ...leagues.filter(([id]) => id !== starLeague)], league, value => {
       league = value;
       teamId = '';
       page = 0;
@@ -257,7 +258,8 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
   rootEl.append(view);
 
   const available = Array.isArray(teams) ? teams : teams?.teams ?? [];
-  const entries = available.flatMap(team => team.players.map(player => ({
+  const clubs = available.filter(team => team.league !== starLeague);
+  const entries = clubs.flatMap(team => team.players.map(player => ({
     player, team, searchText: [player.name, player.en, player.num, team.name, team.short]
       .filter(value => value != null).join(' ').normalize('NFKC').toLocaleLowerCase(),
   })));
@@ -377,7 +379,11 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
         select(leagueOptions, selection.league, league => {
           selection.league = league;
           refreshTeam(side, 'league');
-        }, `${sideLabels[side]}聯盟`));
+        }, `${sideLabels[side]}聯盟`),
+        candidates.length > 1 ? select(candidates.map(item => [item.id, item.short || item.name, { dot: readColor(item.colors?.p, defaultColors.p) }]), team.id, id => {
+          selection.ids[selection.league] = id;
+          refreshTeam(side, 'team');
+        }, `${sideLabels[side]}球隊`) : null);
 
       function move(delta, key) {
         const nextIndex = (index + delta + candidates.length) % candidates.length;
@@ -403,13 +409,13 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
       panel.replaceChildren(title, identity, details);
       next.disabled = !resolveTeam('away').team || !resolveTeam('home').team;
       feedback.textContent = '';
-      ({ league: title.lastChild, left, right })[focusKey]?.focus();
+      ({ league: title.children[1], team: title.children[2], left, right })[focusKey]?.focus();
     }
 
     refreshTeam('away');
     refreshTeam('home');
     sides.append(teamPanels.away, el('span', 'mn-versus', '對'), teamPanels.home);
-    const setting = (label, key, choices) => field(label, select(choices, settings[key], value => { settings[key] = value; if (key === 'theme') indoor(); if (key === 'difficulty') opts?.put('diff', value); if (key === 'fielding') opts?.put('fielding', value); }));
+    const setting = (label, key, choices) => field(label, select(choices, settings[key], value => { settings[key] = value; if (key === 'theme') { indoor(); drawPark(); } if (key === 'difficulty') opts?.put('diff', value); if (key === 'fielding') opts?.put('fielding', value); }));
     const watch = el('input', 'mn-checkbox');
     watch.type = 'checkbox';
     watch.checked = settings.watch;
@@ -419,15 +425,18 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
     });
     const userSide = setting('操作球隊', 'userSide', Object.entries(sideLabels));
     userSide.querySelector('.mn-select').disabled = watch.checked;
+    const parkCard = el('div', 'mn-park');
     const weatherField = setting('天氣', 'weather', WX_CHOICES.map(([id, name]) => [id, name, { note: { auto: '每場不同', rain: '滾地球變慢', snow: '滾地球更慢', gale: '飛球會被吹偏' }[id] }])), indoor = () => { const d = !!themes.find(t => t.id === settings.theme)?.indoor, q = weatherField.querySelector('.mn-select'); q.disabled = d; q.title = d ? '室內球場不受天氣影響' : ''; };
-    const options = el('section', 'mn-settings', el('h2', 'mn-section-heading', '比賽設定'),
+    const options = el('section', 'mn-settings', el('div', 'mn-settings-head', el('h2', 'mn-section-heading', '比賽設定'), parkCard),
       el('div', 'mn-settings-grid', userSide,
         setting('局數', 'innings', [3, 6, 9].map(value => [value, `${value} 局`])),
         setting('難度', 'difficulty', [['rookie', '新秀', { note: '判定寬鬆' }], ['pro', '職業', { note: '適中' }], ['legend', '傳奇', { note: '電腦更強' }]]),
-        setting('球場', 'theme', themes.length ? themes.map(({ id, name, indoor }) => [id, name, { note: indoor ? '室內' : '' }]) : [[undefined, '預設球場']]),
+        setting('球場', 'theme', themes.length ? [['any', '隨機球場', { note: '每場不同' }], ...themes.map(({ id, name, indoor, info: f }) => [id, name, { note: f ? `${indoor ? '室內　' : ''}${f.l}－${f.c}－${f.r}` : indoor ? '室內' : '' }])] : [[undefined, '預設球場']]),
         weatherField, setting('守備操作', 'fielding', [['auto', '自動', { note: '球員自己跑' }], ['manual', '手動', { note: '自己移動' }]]),
         el('label', 'mn-watch', watch, '電腦對戰觀戰')));
     indoor();
+    const drawPark = () => { const t = themes.find(x => x.id === settings.theme), f = t?.info; if (!f) { parkCard.innerHTML = `<p><b>隨機球場</b><span>開打時從 ${themes.length} 座球場抽一座</span></p>`; return; } const P = f.line.map(([x, z]) => `${x.toFixed(1)},${z.toFixed(1)}`).join(' '), wall = (h, side) => h >= 5 ? `${side}牆高 ${h} 公尺` : ''; parkCard.innerHTML = `<svg viewBox="-112 -152 224 158" aria-hidden="true"><path d="M0 0L${P}Z"/><path class="k" d="M0 0L19.4 -19.4L0 -38.8L-19.4 -19.4Z"/><text x="-88" y="-84">${f.l}</text><text x="0" y="-131">${f.c}</text><text x="88" y="-84">${f.r}</text></svg><p><b>${t.name}</b><span>${[wall(f.hl, '左'), wall(f.hr, '右'), Math.min(f.l, f.r) < 97 ? '邊線短，容易全壘打' : '', f.c >= 125 ? '中外野很深' : '', f.air < 0.95 ? '高山空氣稀薄，球飛得遠' : '', t.indoor ? '室內，不受天氣影響' : ''].filter(Boolean).join('　') || '標準外野'}</span></p>`; };
+    drawPark();
 
     const intro = settings.skills ? el('div', 'mn-skill-tip', el('p', '', '打到球的瞬間會隨機抽一招問你要不要用，投手與守備也有。每招都要冷卻，看準時機再放。'), button('看全部 45 招', () => showSkills(showQuick, '回比賽設定'), { className: 'mn-quiet' })) : '';
     screen('quick', settings.skills ? '特殊能力大亂鬥' : '快速比賽', el('div', '', intro, sides, options), el('div', 'mn-footer-row', feedback, next));
@@ -440,6 +449,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
     const sides = el('div', 'mn-segments');
     const start = button('開打', () => {
       const config = { ...settings, ...gameLineups };
+      if (config.theme === 'any') config.theme = themes[Math.floor(Math.random() * themes.length)].id;
       hide();
       onStart?.(config);
     }, { className: 'mn-primary' });
@@ -560,7 +570,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
         if (team.id === focusId) target = control === 'cancel' ? cancel : remove;
         return row;
       }));
-      if (!saved.length) list.append(el('div', 'mn-empty mn-star-empty', el('h2', '', '組出你的夢幻隊'), el('p', '', '中職、日職、美職 1,364 名球員任你挑，也可以按「建立球隊」後用自動組隊先排好再微調。'), el('div', 'mn-star-line', ...[...leagues.map(([id]) => available.filter(team => team.league === id).flatMap(team => team.players.map(player => ({ player, team })))).flatMap(pool => pool.filter(e => !isPitcher(e.player)).sort((a, b) => b.player.ovr - a.player.ovr).slice(0, 2))].map(e => el('figure', '', portraitImg(e.player, e.team, ''), el('figcaption', '', e.player.name))))));
+      if (!saved.length) list.append(el('div', 'mn-empty mn-star-empty', el('h2', '', '組出你的夢幻隊'), el('p', '', '中職、日職、美職到二軍與 3A，2,765 名球員任你挑，也可以按「建立球隊」後用自動組隊先排好再微調。'), el('div', 'mn-star-line', ...[...leagues.map(([id]) => available.filter(team => team.league === id).flatMap(team => team.players.map(player => ({ player, team })))).flatMap(pool => pool.filter(e => !isPitcher(e.player)).sort((a, b) => b.player.ovr - a.player.ovr).slice(0, 2))].map(e => el('figure', '', portraitImg(e.player, e.team, ''), el('figcaption', '', e.player.name))))));
       target?.focus();
     }
 
@@ -624,7 +634,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
       feedback.textContent = `已清空${selected.label}。`;
       refreshRoster(selected.key);
     });
-    const browser = playerBrowser(entries, available, assignPlayer, {
+    const browser = playerBrowser(entries, clubs, assignPlayer, {
       getPickState: ({ player }) => {
         if ([...slots.values()].includes(player.id)) return { text: '已入隊', disabled: true };
         if (!selected.accepts(player)) return { text: '守位不符', disabled: true };
@@ -715,7 +725,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
     });
     const auto = button('自動組隊', () => {
       try {
-        fillSlots(autoAllStar(available));
+        fillSlots(autoAllStar(clubs));
         if (!meta.name) nameInput.value = meta.name = '全明星隊';
         if (!meta.abbr) abbrInput.value = meta.abbr = 'AS';
         selected = rosterSlots[0];
@@ -733,7 +743,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
   function showCatalog() {
     let current = entries.reduce((best, entry) => !best || entry.player.ovr > best.player.ovr ? entry : best, null);
     const detail = el('div', 'mn-catalog-detail', playerCard(current));
-    const browser = playerBrowser(entries, available, (entry, button) => {
+    const browser = playerBrowser(entries, clubs, (entry, button) => {
       sound();
       current = entry;
       detail.replaceChildren(playerCard(entry));

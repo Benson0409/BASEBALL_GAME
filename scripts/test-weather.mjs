@@ -7,7 +7,7 @@ const fly = [0, 21, -32], hop = [0, -2, -26], calm = far(fly, null), out = far(f
 assert.equal(far(fly, null), far(fly, undefined)); assert.ok(last(hop, W('rain', 0, 0)) < last(hop, null) * 0.95 && last(hop, W('snow', 0, 0)) < last(hop, W('rain', 0, 0)), '雨雪要讓滾地球變短');
 const side = flyPath({ x: 0, y: 1, z: 0 }, fly, { spin: 1, batted: true, env: W('gale', Math.PI / 2, 10) }); assert.ok(side.pts[3 * Math.min(side.pts.length / 3 - 1, 200)] > 1, '側風要把球吹偏');
 for (const [k] of WX_CHOICES) for (let i = 0; i < 40; i++) { const w = makeWeather(k, makeRng(i + 1)); assert.ok(WEATHER[w.kind] && w.v >= 0 && w.v < 12 && w.dir && (k === 'auto' || w.kind === k)); }
-assert.equal(new Set(STADIUM_THEMES.map(t => t.name)).size, 8); for (const t of STADIUM_THEMES) assert.equal(isIndoor(t.id), !!t.indoor);
+assert.equal(new Set(STADIUM_THEMES.map(t => t.name)).size, 16); for (const t of STADIUM_THEMES) assert.equal(isIndoor(t.id), !!t.indoor);
 for (const id of Object.keys(ANTHEM)) { const A = anthemOf(id); assert.ok(A.sec > 20 && A.sec < 45 && A.on.size > 25 && [...A.on.values()].every(e => e[1] > 40 && e[1] < 90 && e[2] > 0), id); }
 const teams = JSON.parse(readFileSync(new URL('../src/data/teams.json', import.meta.url))).teams;
 for (const k of ['rain', 'snow', 'gale']) { const m = new Match({ away: autoLineup(teams[3]), home: autoLineup(teams[20]), innings: 3, rng: makeRng(5), weather: makeWeather(k, makeRng(3)) }); let near = 0, n = 0; m.on(e => { if (e.k === 'near') near++; }); while (!m.over && n++ < 3e6) m.step(DT); assert.ok(m.over, `${k} 要能打完`); }

@@ -422,6 +422,27 @@ def fist():
     return F, None, (4200, 1300, 260)
 
 
+def grip():
+    """Left hand wrapped around a bat handle that runs along +Z through (-0.03, -0.262)."""
+    F = Field((-0.125, -0.36, -0.1), (0.09, -0.15, 0.1), 0.0024)
+    ax, ay = -0.03, -0.262
+    F.chain([(0, -0.168, 0, 0.0385), (0.004, -0.2, 0, 0.041)], 0.02, flat=(0, 0.88))
+    F.ell((0.017, -0.236, 0.0), (0.031, 0.05, 0.056), 0.02)
+    F.ell((-0.004, -0.216, 0.03), (0.03, 0.03, 0.029), 0.018)      # thumb base
+    F.ell((-0.004, -0.214, -0.026), (0.028, 0.028, 0.027), 0.018)  # heel
+    for i, (w, r) in enumerate(((0.0152, 0.036), (0.0166, 0.0378), (0.0168, 0.0384), (0.016, 0.0374))):
+        z = (i - 1.5) * 0.0288
+        pts = []
+        for a in (0.05, -0.75, -1.5, -2.3, -3.1, -3.75):     # knuckle, under the handle, back up to the palm
+            k = r * (1.06 if a > -0.5 else 1.0)
+            pts.append((ax + math.cos(a) * k, ay + math.sin(a) * k, z, w - 0.0006 * len(pts)))
+        F.chain(pts, 0.004)
+        F.ell((0.0125, -0.278, z), (0.0165, 0.0165, 0.0148), 0.007)    # knuckle
+    F.chain([(-0.004, -0.212, 0.04, 0.0195), (-0.031, -0.2215, 0.05, 0.0172), (-0.062, -0.238, 0.044, 0.0155), (-0.072, -0.256, 0.034, 0.0148)], 0.006)
+    F.cut(lambda x, y, z: np.sqrt((x - ax) ** 2 + (y - ay) ** 2) - 0.0212, (-0.06, -0.295, -0.1), (0.0, -0.23, 0.1), 0.002)
+    return F, None, (4600, 1400, 280)
+
+
 def glove():
     """Fielder's glove on the left hand, pocket towards +Z."""
     F = Field((-0.25, -0.53, -0.1), (0.21, -0.13, 0.15), 0.0042)
@@ -520,7 +541,7 @@ def shoe():
 PARTS = {
     "head": lambda: head(False), "headF": lambda: head(True), "jersey": jersey,
     "pants": lambda: pants(False), "knick": lambda: pants(True), "sleeve": sleeve, "sleeveL": lambda: sleeve(True),
-    "fist": fist, "glove": glove, "mitt": mitt, "shoe": shoe,
+    "fist": fist, "grip": grip, "glove": glove, "mitt": mitt, "shoe": shoe,
 }
 
 
@@ -598,7 +619,7 @@ def build(name):
     for li, target in enumerate(lods):
         me, p, t = decimate(name, src, target)
         nr = F.normal(p)
-        ao = occlusion(bvh, p, nr, 0.05 if name in ("fist", "glove", "mitt", "shoe") else 0.07)
+        ao = occlusion(bvh, p, nr, 0.05 if name in ("fist", "grip", "glove", "mitt", "shoe") else 0.07)
         sl = slot(p) if slot else np.zeros(len(p), int)
         lo, hi = p.min(0), p.max(0)
         box = [round(float(v), 6) for v in (*lo, *hi)]
