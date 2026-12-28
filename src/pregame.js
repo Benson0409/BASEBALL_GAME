@@ -47,7 +47,7 @@ export class Pregame {
     if (kind === 'full') { v.queue = [...this.line().map(({ k, s, pid, role }) => ({ k, s, pid, role })), ...(v.queue || [])]; this.pre = setTimeout(() => this.heroes(), 900); } else this.heroes(); this.next();
   }
   lit(c) { const q = new THREE.Color(c), h = {}; q.getHSL(h); if (h.l < 0.3) q.setHSL(h.h, h.s, 0.34); return '#' + q.getHexString(); }
-  heroes() { if (this.h) return; this.h = [0, 1].map(i => { const T = this.m.T[i], p = T.players[T.pitcher.pid], k = `vs${i}`; try { return hero(p, T, { ...this.S[i], k, dir: i ? -1 : 1 }, 'f', 900); } catch { return null; } }); }
+  heroes() { if (this.h) return; this.h = [0, 1].map(i => { const T = this.m.T[i], p = T.players[T.pitcher.pid], k = `vs${i}`; try { return hero(p, T, { ...this.S[i], k, dir: i ? -1 : 1, far: 1 }, 'f', 1000); } catch { return null; } }); }
   // 兩隊沿著壘線列隊，面向國旗
   line() {
     if (this.E) return this.E; const m = this.m, E = [], fl = POLES[1], put = (s, k, pid, role, x, z) => E.push({ k, s, pid, role, x, z, r: Math.atan2(fl.x - x, fl.z - z), a: 'salute', t: E.length * 0.37 });

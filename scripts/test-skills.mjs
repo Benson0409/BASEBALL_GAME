@@ -1,7 +1,7 @@
-// 特殊能力大亂鬥：詢問與冷卻、30 招逐一發動、專屬技能規則
+// 特殊能力大亂鬥：詢問與冷卻、45 招逐一發動、專屬技能規則
 import fs from 'node:fs'; import assert from 'node:assert/strict';
 import { Match, makeRng } from '../src/engine/match.js'; import { autoLineup } from '../src/ui/lineup.js';
-import { SKILLS, REST, ASK, force } from '../src/engine/skills.js'; import { initSignatures, signature } from '../src/engine/signature.js';
+import { SKILLS, REST, ASK, force } from '../src/engine/skills.js'; import { initSignatures, signature, isMage } from '../src/engine/signature.js';
 import { pitchPos } from '../src/engine/pitches.js';
 const teams = JSON.parse(fs.readFileSync(new URL('../src/data/teams.json', import.meta.url))).teams; initSignatures(teams);
 const players = teams.flatMap(t => t.players), all = players.flatMap(p => Object.entries(signature(p)).map(([t, s]) => ({ t, s, p })));
@@ -15,11 +15,11 @@ const names = JSON.stringify(all.map(x => x.s)); initSignatures(teams); assert.e
 const game = (seed, o = {}) => new Match({ away: autoLineup(teams[seed % teams.length]), home: autoLineup(teams[(seed * 7 + 3) % teams.length]), innings: 3, rng: makeRng(seed), difficulty: 'pro', skills: true, ...o });
 const until = (m, f, n = 60 * 120) => { while (n-- > 0 && !f(m) && !m.over) m.step(); return f(m); };
 // 只留這一招可抽，其他都在冷卻
-const only = (m, side, id) => { const t = SKILLS[id].t; m.sig[side][t] = null; m.rest[side][t] = 0; m.cd[side] = new Map(Object.keys(SKILLS).filter(q => SKILLS[q].t === t && q !== id).map(q => [q, 1e9])); };
+const only = (m, side, id) => { const t = SKILLS[id].t; m.sig[side][t] = SKILLS[id].spell ? { ...SKILLS[id], id } : null; m.rest[side][t] = 0; m.cd[side] = new Map(Object.keys(SKILLS).filter(q => SKILLS[q].t === t && q !== id).map(q => [q, 1e9])); };
 const aimed = (m, dy = 0.04) => { m.throwPitch({ type: m.pitcher().p.pitches[0].t, x: 0, y: 0.8 }); until(m, () => m.phase === 'flight' && m.pt >= m.pitch.T - m.LEAD); m.swing({ type: 'normal', pci: { x: m.pitch.loc.x, y: m.pitch.loc.y - dy } }); };
 const human = (seed, side) => { const m = game(seed); m.noP = 1e9; until(m, () => m.phase === 'set' && m.half === 0 && m.pt > 0.1); m.human = side; m.sk = { p: null, b: null, f: null }; m.pitchNo += 999; return m; };
 const finish = (m, id) => { until(m, () => { const o = m.ballPos(); assert.ok([o.x, o.y, o.z].every(Number.isFinite), id + ' 球座標'); for (const f of m.play.F) assert.ok(Number.isFinite(f.x + f.z), id + ' 守備員座標'); if (m.offer) m.answer(false); return m.phase === 'set' && m.pt > 0.1; }); assert.ok(m.over || m.phase === 'set', id + ' 卡住'); assert.equal(m.sk.b, null); assert.equal(m.sk.f, null); if (SKILLS[id].t === 'p' && m.half === 0) assert.equal(m.sk.p, null, id + ' 沒有清掉'); assert.ok(m.outs < 3 && m.strikes < 3 && m.balls < 4); };
-// 30 招都要能發動，發動後打完這球，資料要正常、技能要清乾淨
+// 45 招都要能發動，發動後打完這球，資料要正常、技能要清乾淨
 for (const [id, S] of Object.entries(SKILLS)) {
   let used = 0; for (let seed = 1; seed < 80 && used < 4; seed++) {
     if (S.t === 'p') { const m = human(seed, 1); only(m, 1, id); assert.ok(m.useSkill(1, id), `${id} 不能發動：${m.skillNo(1, id)}`); assert.equal(m.cool(1, id), S.cd); m.throwPitch({ type: m.pitcher().p.pitches[0].t, x: 0, y: 0.8 }); assert.equal(m.sk.p, id); until(m, () => m.phase !== 'set'); finish(m, id); used++; }
@@ -36,7 +36,7 @@ for (const [id, S] of Object.entries(SKILLS)) {
 } assert.ok(lucky < 10, '離很遠還打到 ' + lucky); assert.ok(hit > 15 && magic > 8 && bat > 8, `${hit} ${magic} ${bat}`); }
 // 打者與守備都放招：比力量，輸的一方招式失效；沒有打擊技時守備技一定有效
 { let n = 0, won = 0, lost = 0, burnt = 0; for (let seed = 1; seed < 260 && n < 90; seed++) {
-  const m = game(seed); let v = null, bad = 0; m.on(e => { if (e.k !== 'skill' || e.t !== 'f') return; if (!m.contact?.sk) { assert.equal(e.vs, null, '沒有打擊技不該對決'); return; } v = e.vs; n++; assert.ok(Number.isInteger(v.b) && Number.isInteger(v.f)); assert.equal(v.win, v.f > v.b, '力量大的要贏'); if (v.win) { won++; assert.equal(m.play.sk, e.id); if (m.contact.sk === 'meteor') { burnt++; assert.equal(m.play.burn, 0); } } else { lost++; assert.equal(m.play.sk, undefined, '輸了招式要失效'); assert.ok(!m.play.log.gems.some(g => ['warp', 'glove', 'stretch', 'pile'].includes(g.type))); assert.ok(m.play.F.some(f => f.pid === e.pid && f.busy >= 0.5), '輸的人要頓住'); if (e.id === 'undo') assert.ok(!m.play.undone); } });
+  const m = game(seed); let v = null, bad = 0; m.on(e => { if (e.k !== 'skill' || e.t !== 'f') return; if (e.vs?.dom) return; if (!m.contact?.sk) { assert.equal(e.vs, null, '沒有打擊技不該對決'); return; } v = e.vs; n++; assert.ok(Number.isInteger(v.b) && Number.isInteger(v.f)); assert.equal(v.win, v.f > v.b, '力量大的要贏'); if (v.win) { won++; assert.equal(m.play.sk, e.id); if (m.contact.sk === 'meteor') { burnt++; assert.equal(m.play.burn, 0); } } else { lost++; assert.equal(m.play.sk, undefined, '輸了招式要失效'); assert.ok(!m.play.log.gems.some(g => ['warp', 'glove', 'stretch', 'pile'].includes(g.type))); assert.ok(m.play.F.some(f => f.pid === e.pid && f.busy >= 0.5), '輸的人要頓住'); if (e.id === 'undo') assert.ok(!m.play.undone); } });
   for (let i = 0; i < 60 * 60 * 40 && !m.over; i++) { m.step(); const b = m.ballPos(); if (![b.x, b.y, b.z].every(Number.isFinite)) bad++; } assert.equal(bad, 0); assert.ok(m.over, '對決後卡住');
 } assert.ok(n >= 90 && won > n * 0.3 && lost > n * 0.3, `對決 ${n}：守 ${won}、攻 ${lost}`); }
 { const F = (id, pw, s) => force(id, pw, s); assert.ok(F('giant', 1.4, 90) > F('glove', 1, 55) + 15, '強打者要明顯佔優勢'); assert.ok(F('warp', 1.4, 90) > F('bat', 1, 55) + 15, '好守備也要能佔優勢'); }
@@ -48,6 +48,21 @@ for (const [id, S] of Object.entries(SKILLS)) {
 { const e = { rel: { x: 0, y: 1.8 }, loc: { x: 0.1, y: 0.8 }, bx: 0, by: 0, ease: 2 }; const z = s => pitchPos(e, s).z; assert.ok(z(0.2) - z(0) > z(1) - z(0.8)); assert.ok(Math.abs(z(1)) < 1e-9 && Math.abs(pitchPos(e, 1).x - 0.1) < 1e-9); }
 // 換投手、代打後要換成新上場球員的專屬技能；守備技跟著去追球的人
 { const m = game(9); m.isCpu = () => false; until(m, () => m.phase === 'set' && m.half === 0 && m.T[1].pitcher.faced > 0 && m.pt > 0.1); const q = m.T[1].bullpen[0]; assert.ok(m.changePitcher(1, q)); assert.equal(m.sig[1].p.pid, q); const h = m.T[0].bench.find(x => !m.T[0].players[x].p); if (h && m.pinchHit(0, h)) assert.equal(m.sig[0].b.pid, h); let seen = 0; m.on(e => { if (e.k === 'contact') seen = 1; }); if (until(m, () => m.phase === 'live' && m.live === 'hit' && !m.fld().players[m.play.primary?.pid]?.p, 60 * 900)) assert.ok(m.play.F.some(f => f.pid === m.sig[1 - m.half].f?.pid), '守備技不屬於場上球員'); assert.ok(seen); }
+// 每隊都有魔法系球員；長效魔法只有魔法系拿得到
+{ assert.equal(Object.keys(SKILLS).length, 45); for (const t of teams) { const g = t.players.filter(isMage); assert.ok(g.some(p => p.p) && g.filter(p => !p.p).length >= 2, t.name + ' 魔法系太少'); } for (const { s, p } of all) assert.ok(!s.spell || isMage(p), p.name + ' 不是魔法系卻有魔法'); }
+const cast = (m, side, id) => { const S = { ...SKILLS[id], id, pw: 1 }; m.open(side, id, S, S.t === 'b' ? m.batterPid() : m.pitcher().id); };
+// 領域：打完四名打者或換局就結束；展開期間真的有影響
+{ let four = 0, half = 0; for (let seed = 1; seed < 40; seed++) { const m = game(seed); until(m, () => m.phase === 'set' && m.pt > 0.1); m.useSkill = () => false; const v0 = m.mod('velo'); cast(m, 1 - m.half, 'lava'); assert.ok(m.mod('velo') > v0 && m.mod('win') < 1); const h = m.half; let bat = 0; const idx = () => m.T[h].idx, i0 = idx(); assert.ok(until(m, () => !m.dom, 60 * 900)); assert.equal(m.mod('velo'), 1); bat = (idx() - i0 + 9) % 9; if (bat === 4 && m.half === h) four++; else { assert.ok(bat <= 4 && (m.outs >= 3 || m.half !== h), `領域提早結束 ${bat}`); half++; } } assert.ok(four > 5 && half > 5, `${four} ${half}`); }
+// 長效魔法：另一個半局暫停，輪回來繼續；最多同時兩個
+{ const m = game(4); until(m, () => m.phase === 'set' && m.pt > 0.1); m.useSkill = () => false; cast(m, 0, 'bless'); m.spells[0].left = m.spells[0].max = 40; assert.ok(m.mod('reach') > 1); assert.ok(until(m, () => m.half === 1 && m.phase === 'set', 60 * 900)); assert.equal(m.mod('reach'), 1, '換對方進攻要暫停'); const left = m.spells[0].left; assert.ok(until(m, () => m.half === 0 && m.phase === 'set', 60 * 900)); assert.equal(m.spells[0].left, left); assert.ok(m.mod('reach') > 1); cast(m, 0, 'wind'); cast(m, 0, 'cat'); assert.deepEqual(m.spells.map(q => q.id), ['wind', 'cat']); }
+// 衰神娃娃：下一棒從一好球開始；怪貓：三振時再給一次機會，兩次後消失；拉鍊：打者不能放招
+{ let dolls = 0, cats = 0; for (let seed = 1; seed < 16; seed++) { let m = game(seed); until(m, () => m.phase === 'set' && m.pt > 0.1); m.useSkill = () => false; cast(m, 1 - m.half, 'doll'); m.on(e => { if (e.k === 'doll') { dolls++; assert.equal(m.strikes, 1); } }); until(m, () => dolls > seed * 2, 60 * 200);
+  m = game(seed); until(m, () => m.phase === 'set' && m.pt > 0.1); m.useSkill = () => false; cast(m, m.half, 'cat'); const c = m.spells[0]; c.left = 99; let k = 0; m.on(e => { if (e.k === 'cat') { k++; cats++; assert.equal(m.strikes, 2); assert.equal(e.left, 2 - k); } }); until(m, () => !m.spells.includes(c), 60 * 1500); assert.ok(k <= 2); }
+  assert.ok(dolls > 10 && cats > 10, `${dolls} ${cats}`); const m = human(3, 0); only(m, 0, 'meteor'); cast(m, 1, 'seal'); aimed(m); until(m, () => m.offer || m.phase !== 'flight', 300); assert.equal(m.offer, null, '被封住還能放招'); }
+// 領域對領域：力量大的蓋過去；自己的領域還在時不能再開
+{ let a = 0, b = 0; for (let seed = 1; seed < 60; seed++) { const m = human(seed, 0); only(m, 0, 'space'); cast(m, 1, 'sea'); const old = m.dom; aimed(m); until(m, () => m.offer || m.phase !== 'flight', 300); if (!m.offer) continue; let vs; m.on(e => { if (e.k === 'skill') vs = e.vs; }); m.answer(true); assert.ok(vs?.dom); assert.equal(m.dom.id, vs.win ? 'space' : 'sea'); if (vs.win) a++; else { b++; assert.equal(m.dom, old); } if (vs.win) { m.sk.b = null; assert.match(m.skillNo(0, 'candy'), /領域已經展開/); } } assert.ok(a > 5 && b > 1, `${a} ${b}`); }
+// 石巨人：會把飛過去的球拍下來，球不會因此消失
+{ let hit = 0; for (let seed = 1; seed < 40 && hit < 5; seed++) { const m = game(seed); let bad = 0; m.on(e => { if (e.k === 'golem') hit++; }); until(m, () => m.phase === 'set' && m.pt > 0.1); m.useSkill = () => false; for (const s of [0, 1]) { const S = { ...SKILLS.golem, id: 'golem', pw: 1 }; m.open(s, 'golem', S, m.T[s].order[5].pid); const q = m.spells.at(-1); q.left = 99; q.at = { x: s ? 18 : -18, z: -62, R: 3.7 }; } until(m, () => { const o = m.ballPos(); if (![o.x, o.y, o.z].every(Number.isFinite)) bad++; return m.over; }, 60 * 3600); assert.equal(bad, 0); assert.ok(m.over, '石巨人卡住比賽'); } assert.ok(hit >= 5, '石巨人只拍到 ' + hit); }
 // 一般模式不受影響
 { const m = game(3, { skills: false }); until(m, () => m.over, 60 * 60 * 200); assert.ok(m.over); assert.equal(m.skillOn, false); assert.deepEqual(m.sk, { p: null, b: null, f: null }); }
-console.log(`30 招、${all.length} 個專屬技能通過`);
+console.log(`${Object.keys(SKILLS).length} 招、${all.length} 個專屬技能通過`);

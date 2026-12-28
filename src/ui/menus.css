@@ -368,7 +368,7 @@
 .mn-team-identity > div { position: relative; z-index: 2; grid-column: 2; grid-row: 1; align-self: end; text-shadow: 0 2px 0 #101e1f; }
 .mn-team-identity > .mn-button { z-index: 3; grid-row: 1; background: #101e1fdd; } .mn-team-identity > .mn-button:first-child { grid-column: 1; } .mn-team-identity > .mn-button:last-child { grid-column: 3; }
 .mn-team-abbr { -webkit-text-stroke: 8px #101e1f; paint-order: stroke fill; } .mn-team-identity h3 { -webkit-text-stroke: 5px #101e1f; paint-order: stroke fill; }
-.mn-team-star { position: absolute; bottom: -7%; height: 104%; width: auto; pointer-events: none; } .mn-star-l { left: 7%; } .mn-star-r { right: 7%; }
+.mn-team-star { position: absolute; bottom: -7%; height: 104%; width: auto; max-width: 33%; object-fit: contain; object-position: bottom; pointer-events: none; } .mn-star-l { left: 7%; } .mn-star-r { right: 7%; }
 .mn-card-number { position: relative; overflow: hidden; align-items: end; justify-items: end; padding: 0 6px 2px; background: var(--mn-team-p); min-height: clamp(120px, calc(24vh / var(--mz, 1)), 210px); -webkit-text-stroke: 6px #101e1f; paint-order: stroke fill; font-size: clamp(26px, calc(5vh / var(--mz, 1)), 48px); }
 .mn-card-face { position: absolute; left: 50%; bottom: -6%; height: 108%; transform: translateX(-56%); z-index: 0; }
 .mn-card-identity { grid-template-columns: minmax(120px, .5fr) minmax(0, 1fr); }
@@ -495,3 +495,5 @@
 .sheet .many .mn-pick-list { grid-template-columns: repeat(3, 1fr); } .sheet .many .mn-pick-item { padding-right: 8px; }
 @media (max-height: 560px) and (max-width: 720px) { .touch .mn-title-nav .mn-button { font-size: 16px; } }
 .touch .mn-root :is(.mn-button, .mn-select, .mn-input, .st-op):not(.mn-player-row, .mn-slot) { border-radius: 30px; }
+
+.mn-mage { display: inline-block; margin-top: 6px; padding: 3px 12px; border-radius: 14px; background: #5a3f9a; color: #f3ecff; font-size: 14.5px; font-weight: 800; }

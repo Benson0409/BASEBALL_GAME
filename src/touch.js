@@ -34,7 +34,7 @@ export class Touch {
   }
   ui(e) { return e.target.closest?.('.hud button,.pan,.mn-root:not([hidden]),.inst,input'); }
   down(e) {
-    const g = this.g; if (!g.active || this.ui(e)) return; e.preventDefault(); const t = e.changedTouches[0]; if (g.mode === 'pre') return g.pre.next(); if (g.mode === 'replay') return g.endReplay(); if (g.mode === 'show') return g.endShow(); if (g.mode === 'cut') return g.skipCut(); if (g.mode === 'review') return g.rvd?.skip(); if (g.mode !== 'play' || g.board) return;
+    const g = this.g; if (!g.active || this.ui(e)) return; e.preventDefault(); const t = e.changedTouches[0]; if (g.mode === 'pre') return g.pre.next(); if (g.mode === 'replay') return g.endReplay(); if (g.mode === 'show') return g.np ? undefined : g.endShow(); if (g.mode === 'cut') return g.skipCut(); if (g.mode === 'review') return g.rvd?.skip(); if (g.mode !== 'play' || g.board) return;
     if (g.introT > 0 || (g.cel?.cam && g.m.phase === 'after')) return g.primary('normal'); if (g.meter) return g.act('sw', 'normal'); if (this.id !== null) return; this.id = t.identifier; this.t0 = performance.now(); this.far = 0; this.x = this.x0 = t.clientX; this.y = this.y0 = t.clientY;
     if (this.oneHand()) this.jump(t.clientX, t.clientY);
     if (g.m.phase === 'live' && g.manual()) { this.stick = true; const s = this.h.$('.stk'); s.hidden = false; s.style.left = this.x0 + 'px'; s.style.top = this.y0 + 'px'; this.knob(0, 0); }

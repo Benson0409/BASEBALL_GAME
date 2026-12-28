@@ -1,6 +1,6 @@
 // 粒子、衝擊圈、球軌跡。全部共用少量 draw call。
 import * as THREE from 'three';
-const MAX = 1400, rnd = (a, b) => a + Math.random() * (b - a);
+const MAX = 1900, rnd = (a, b) => a + Math.random() * (b - a);
 export class FX {
   constructor(scene) {
     this.scene = scene; const g = (this.geo = new THREE.BufferGeometry()); this.pos = new Float32Array(MAX * 3); this.col = new Float32Array(MAX * 4); this.siz = new Float32Array(MAX * 2);
@@ -17,7 +17,7 @@ export class FX {
   }
   spawn(o) { if (!this.free.length) return; this.p.push({ i: this.free.pop(), g: 9.8, drag: 0.6, grow: 0, shape: 0, size: 0.1, life: 1, a: 1, t: 0, ...o }); }
   burst(pos, n, { color = ['#fff'], v = [2, 6], up = 0, life = [0.3, 0.7], size = [0.06, 0.16], g = 9.8, shape = 0, drag = 1.5, grow = 0, a = 1, flat = false } = {}) {
-    for (let i = 0; i < n; i++) { const t = Math.random() * 6.283, u = flat ? rnd(0, 0.25) : rnd(-1, 1), s = Math.sqrt(1 - u * u), q = rnd(...v); this.spawn({ x: pos.x, y: pos.y, z: pos.z, vx: Math.cos(t) * s * q, vy: u * q + up, vz: Math.sin(t) * s * q, c: new THREE.Color(color[(Math.random() * color.length) | 0]), life: rnd(...life), size: rnd(...size), g, shape, drag, grow, a }); }
+    if (n > 3) n = Math.round(n * (this.k ?? 1)); for (let i = 0; i < n; i++) { const t = Math.random() * 6.283, u = flat ? rnd(0, 0.25) : rnd(-1, 1), s = Math.sqrt(1 - u * u), q = rnd(...v); this.spawn({ x: pos.x, y: pos.y, z: pos.z, vx: Math.cos(t) * s * q, vy: u * q + up, vz: Math.sin(t) * s * q, c: new THREE.Color(color[(Math.random() * color.length) | 0]), life: rnd(...life), size: rnd(...size), g, shape, drag, grow, a }); }
   }
   dust(p, n = 10, k = 1) { this.burst({ x: p.x, y: 0.1, z: p.z }, n, { color: ['#cfa777', '#b98d5e', '#e0c39a'], v: [0.5, 2.6 * k], up: 0.8, life: [0.4, 1], size: [0.18 * k, 0.42 * k], g: 0.6, drag: 2.5, grow: 0.7, a: 0.55, flat: true }); }
   grass(p, n = 10) { this.burst({ x: p.x, y: 0.1, z: p.z }, n, { color: ['#5fae4a', '#86c95c', '#3f8a3a'], v: [1, 4], up: 2, life: [0.4, 0.9], size: [0.05, 0.11], shape: 2, flat: true }); }
@@ -26,7 +26,7 @@ export class FX {
   }
   ring(p, color, size = 1.4, life = 0.4, flat = false) { const r = this.rings.find(m => !m.visible) || this.rings[0]; r.visible = true; r.position.set(p.x, p.y, p.z); r.material.color.set(color); r.userData = { t: 0, life, size, flat }; if (flat) r.rotation.set(-Math.PI / 2, 0, 0); }
   firework(p) { const pal = [['#ff5a4a', '#ffc24a'], ['#4ac3ff', '#ffffff'], ['#ffd84a', '#ff8a2e'], ['#7be07b', '#fff7b0'], ['#ff8ad0', '#ffe0f0']][(Math.random() * 5) | 0]; this.burst(p, 75, { color: pal, v: [9, 15], life: [0.8, 1.7], size: [0.35, 0.75], g: 4, drag: 1.3, shape: 0 }); }
-  confetti(c, n = 40) { for (let i = 0; i < n; i++) this.spawn({ x: c.x + rnd(-14, 14), y: c.y + rnd(4, 12), z: c.z + rnd(-14, 14), vx: rnd(-1, 1), vy: rnd(-2, 0), vz: rnd(-1, 1), g: 1.4, drag: 1.2, c: new THREE.Color(['#ff6b3d', '#ffd84a', '#4ac3ff', '#ffffff', '#6fd36f'][(Math.random() * 5) | 0]), life: rnd(2.5, 4.5), size: rnd(0.14, 0.26), shape: 2 }); }
+  confetti(c, n = 40) { n = Math.round(n * (this.k ?? 1)); for (let i = 0; i < n; i++) this.spawn({ x: c.x + rnd(-14, 14), y: c.y + rnd(4, 12), z: c.z + rnd(-14, 14), vx: rnd(-1, 1), vy: rnd(-2, 0), vz: rnd(-1, 1), g: 1.4, drag: 1.2, c: new THREE.Color(['#ff6b3d', '#ffd84a', '#4ac3ff', '#ffffff', '#6fd36f'][(Math.random() * 5) | 0]), life: rnd(2.5, 4.5), size: rnd(0.14, 0.26), shape: 2 }); }
   setTrail(on, color = '#ffffff', o = 0.75) { if (on !== this.trailOn) this.hist.length = 0; this.trailOn = on; this.tm.uniforms.c.value.set(color); this.tm.uniforms.o.value = o; }
   swoosh(tip, mid, hot) { const h = this.sh, l = h[0]; if (this.sT <= 0) h.length = 0; else if (l && (l[0] - tip.x) ** 2 + (l[1] - tip.y) ** 2 + (l[2] - tip.z) ** 2 < 0.0009) return; const n = l && h.length ? 3 : 1, q = [tip.x, tip.y, tip.z, mid.x, mid.y, mid.z]; for (let i = 1; i <= n; i++) h.unshift(n === 1 ? q : q.map((v, k) => l[k] + (v - l[k]) * (i / n))); if (h.length > this.SN) h.length = this.SN; this.sT = 0.2; this.sm.uniforms.c.value.set(hot ? '#ff6a2a' : '#fff3c4'); }
   update(dt, cam, ball, ballR) {

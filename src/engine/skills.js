@@ -1,4 +1,6 @@
-// 特殊能力大亂鬥：30 招的定義、冷卻與電腦使用時機。名稱與效果皆為自創。
+// 特殊能力大亂鬥：45 招的定義、冷卻與電腦使用時機。名稱與效果皆為自創。
+// dom：領域展開，整座球場變樣，持續幾名打者或到換局；spell：長效魔法，只有魔法系球員會，跨局也有效
+// fx(威力)：生效期間的加成。velo 球速、win 揮棒時機、reach 擊球圈、ev 擊球初速、g 重力、run 跑壘、spd 守備腳程、lag 守備反應、grab 接球範圍、ctl 控球誤差
 // t：p=投手（出手前）、b=打者（球棒碰到球的瞬間）、f=守備（球打出去後）；cd：發動後要冷卻幾球；save：揮空也能發動
 export const SKILLS = {
   shadow: { t: 'p', zh: '影子加班術', cd: 16, c: '#8f6bff', c2: '#2b1b66', d: '四個分身一起投，只有一顆是真的', cry: '大家一起來加班！' },
@@ -31,16 +33,34 @@ export const SKILLS = {
   pile: { t: 'f', zh: '分身疊羅漢', cd: 18, c: '#a88bff', c2: '#2c2068', d: '分身疊成高塔，再高的球也接得到', cry: '下面的撐住！' },
   wall: { t: 'f', zh: '平地起高牆', cd: 18, c: '#d8a868', c2: '#4a3018', d: '地上升起巨牆，把球擋回來', cry: '此路不通！' },
   swap: { t: 'f', zh: '換位拍手', cd: 18, c: '#5af0c8', c2: '#123c5a', d: '拍一下手，跑者全部回到出發的壘包旁', cry: '啪！你們回去。' },
+  // 領域展開
+  lava: { t: 'p', dom: 4, zh: '麻辣火鍋領域', cd: 28, c: '#ff6a2a', c2: '#3a0a08', d: '球場變成沸騰的火鍋，球速更快，打者燙到揮不準時機', cry: '領域展開！湯底要大辣！', fx: w => ({ velo: 1 + 0.06 * w, win: 1 - 0.12 * w }) },
+  sea: { t: 'p', dom: 4, zh: '深海午睡領域', cd: 28, c: '#38c6e8', c2: '#06203f', d: '整座球場沉進海底，水的阻力讓球飛不遠', cry: '領域展開！安靜，魚在睡覺。', fx: w => ({ ev: 1 - 0.1 * w }) },
+  market: { t: 'p', dom: 4, zh: '夜市封街領域', cd: 26, c: '#ffb23e', c2: '#4a1030', d: '球場擺滿夜市攤位，打者太分心，擊球圈變小', cry: '領域展開！來來來，裡面坐！', fx: w => ({ reach: 1 - 0.14 * w }) },
+  space: { t: 'b', dom: 4, zh: '外太空領域', cd: 30, c: '#8f9bff', c2: '#0a0a2c', d: '球場飄進外太空，重力變小，球飛得更高更遠', cry: '領域展開！地球在下面。', fx: w => ({ g: 1 - 0.13 * w }) },
+  candy: { t: 'b', dom: 4, zh: '糖果王國領域', cd: 26, c: '#ff8ac6', c2: '#5a1f5c', d: '草地變成鮮奶油，守備員黏腳跑不快', cry: '領域展開！地板可以吃！', fx: w => ({ spd: 1 - 0.13 * w }) },
+  thunder: { t: 'b', dom: 4, zh: '雷公生氣領域', cd: 28, c: '#ffe14a', c2: '#1c1a3c', d: '雷雲罩住球場，守備員被電到，起步都慢半拍', cry: '領域展開！誰沒收衣服？', fx: w => ({ lag: 0.24 * w }) },
+  forest: { t: 'f', dom: 4, zh: '千年神木領域', cd: 28, c: '#7ae05a', c2: '#123a20', d: '巨木和藤蔓長滿球場，幫守備員把遠的球勾回來', cry: '領域展開！請愛護樹木！', fx: w => ({ grab: 0.95 * w }) },
+  ice: { t: 'f', dom: 4, zh: '冷凍庫領域', cd: 26, c: '#9fe8ff', c2: '#123a66', d: '球場結成冰，跑者一路打滑跑不快', cry: '領域展開！記得關門！', fx: w => ({ run: 1 - 0.085 * w }) },
+  // 長效魔法
+  doll: { t: 'p', spell: 5, zh: '衰神娃娃咒', cd: 26, c: '#b06bff', c2: '#2a0f4a', d: '接下來的打者一上場就先吃一個好球', cry: '今天諸事不宜。', fx: () => ({}) },
+  regen: { t: 'p', spell: 6, zh: '滿血復活咒', cd: 28, c: '#6af08a', c2: '#0f4a34', d: '投手體力回滿，控球變得很準', cry: '再來一百球！', fx: w => ({ ctl: 1 - 0.35 * w }) },
+  seal: { t: 'p', spell: 4, zh: '嘴巴拉鍊咒', cd: 26, c: '#ff6a8a', c2: '#3a1030', d: '封印對手，讓打者放不出技能', cry: '噓，不要說話。', fx: () => ({}) },
+  bless: { t: 'b', spell: 6, zh: '星星加持咒', cd: 26, c: '#ffd84a', c2: '#4a2f8a', d: '全隊擊球圈變大，揮棒時機更好抓', cry: '大家都是最亮的星！', fx: w => ({ reach: 1 + 0.1 * w, win: 1 + 0.08 * w }) },
+  wind: { t: 'b', spell: 6, zh: '風之快腿咒', cd: 24, c: '#7ff0c8', c2: '#0f4a5a', d: '風精靈推著跑，全隊跑壘變快', cry: '風啊，推我一把！', fx: w => ({ run: 1 + 0.06 * w }) },
+  cat: { t: 'b', spell: 6, zh: '九命怪貓咒', cd: 28, c: '#ffa85a', c2: '#4a2010', d: '本來要三振時，怪貓跳出來再給一次機會，可以救兩次', cry: '喵的，還沒完！', fx: () => ({}) },
+  golem: { t: 'f', spell: 5, zh: '召喚石巨人', cd: 28, c: '#d8b88a', c2: '#3a2a1c', d: '石巨人站在外野，飛過去的球都被牠拍下來', cry: '起床了，大塊頭！', fx: () => ({}) },
 };
 export const REST = 5, ASK = 3.4; // 放完一招，同類技能先休息幾球；詢問的秒數
 // 技能對決的力量：招式越強（冷卻越久）、專屬等級越高、球員能力越好，力量越大
 export const force = (id, pw = 1, skill = 60) => (45 + SKILLS[id].cd * 0.6) * pw + skill * 0.4;
+export const isDom = id => !!SKILLS[id]?.dom, isSpell = id => !!SKILLS[id]?.spell;
 export const KNOCK = new Set(['warp', 'glove', 'heavy', 'stretch', 'pile', 'wall']); // 這些招輸了，人會被轟飛
 export const IDS = { p: [], b: [], f: [] }; for (const [id, s] of Object.entries(SKILLS)) IDS[s.t].push(id);
 
 // 從冷卻好的招式裡隨機抽一招；球員自己的專屬技能比較容易抽到
 export function draw(m, side, t, ok = () => true, w = () => 1) {
-  const own = m.sig[side][t], L = IDS[t].filter(id => !m.skillNo(side, id) && ok(id)), W = id => w(id) * (own?.id === id ? 4 : 1); if (!L.length) return null;
+  const own = m.sig[side][t], L = IDS[t].filter(id => !m.skillNo(side, id) && ok(id) && (!SKILLS[id].spell || own?.id === id)), W = id => w(id) * (SKILLS[id].dom ? (m.outs === 2 ? 0.5 : 1.5) : 1) * (own?.id === id ? (SKILLS[id].spell ? 8 : 4) : 1); if (!L.length) return null;
   let r = m.rng() * L.reduce((s, a) => s + W(a), 0); for (const a of L) if ((r -= W(a)) <= 0) return a; return L.at(-1);
 }
 // 投手（電腦）：局面重要就放招
@@ -54,9 +74,9 @@ export const cpuBatSkill = (m, hit) => m.rng() < (hit ? 0.36 + (m.bases[2] || m.
 // 這一刻哪些守備技派得上用場
 export function wants(m) {
   const p = m.play, P = p.path, hr = P.hr >= 0 && !P.grd, plan = p.primary?.plan; if (p.log.hr) return p.hrT && p.t > p.hrT + 0.5 ? ['undo'] : []; if (p.t < 0.3 || p.foulOut) return [];
-  if (hr && p.inAir) return p.t > 0.7 ? ['warp', 'glove', 'pile', 'wall', 'stretch', 'heavy'] : [];
-  if (p.inAir) return plan && !plan.air && p.t > 0.45 ? ['stretch', 'pile', 'glove', 'warp', 'heavy'] : [];
-  const late = p.live().some(r => { const b = Math.ceil(r.s + 1e-3); return r.goal > r.s + 0.15 && p.ballTime(b) - p.runTime(r, b) > -0.7; }); return late ? ['express', 'gum', 'swap', ...(p.t > 1 ? ['undo'] : [])] : [];
+  if (hr && p.inAir) return p.t > 0.7 ? ['warp', 'glove', 'pile', 'wall', 'stretch', 'heavy', 'golem'] : [];
+  if (p.inAir) return plan && !plan.air && p.t > 0.45 ? ['stretch', 'pile', 'glove', 'warp', 'heavy', 'forest', 'golem'] : [];
+  const late = p.live().some(r => { const b = Math.ceil(r.s + 1e-3); return r.goal > r.s + 0.15 && p.ballTime(b) - p.runTime(r, b) > -0.7; }); return late ? ['express', 'gum', 'swap', 'ice', ...(p.t > 1 ? ['undo'] : [])] : [];
 }
 // 守備（電腦）：同一種情況每球只考慮一次
 export function cpuField(m) {
