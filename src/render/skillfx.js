@@ -24,7 +24,7 @@ const mesh = (g, m, order = 4) => { const o = new THREE.Mesh(g, m); o.visible = 
 const toon = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, ...o });
 const ADD = { blending: THREE.AdditiveBlending };
 // 發動時身後炸開的特效
-const KIND = { sonic: 'shock', lost: 'vortex', melon: 'boom', domain: 'bolt', spiral: 'vortex', giant: 'boom', magic: 'vortex', split: 'smoke', shadow: 'smoke', jet: 'boom', meteor: 'boom', boss: 'bolt', combo: 'slash', dark: 'bolt', warp: 'vortex', heavy: 'bolt', gum: 'smoke', express: 'bolt', pile: 'smoke', swap: 'smoke' };
+const KIND = { sonic: 'shock', lost: 'vortex', melon: 'boom', domain: 'bolt', spiral: 'vortex', giant: 'boom', magic: 'vortex', split: 'smoke', shadow: 'smoke', jet: 'boom', meteor: 'boom', boss: 'bolt', combo: 'slash', dark: 'bolt', warp: 'vortex', heavy: 'bolt', gum: 'smoke', express: 'bolt', pile: 'smoke', swap: 'smoke', lava: 'boom', sea: 'vortex', market: 'boom', space: 'vortex', candy: 'smoke', thunder: 'bolt', forest: 'smoke', ice: 'shock', doll: 'vortex', regen: 'vortex', seal: 'smoke', bless: 'vortex', wind: 'vortex', cat: 'smoke', golem: 'boom' };
 
 export class SkillFX {
   constructor(view) { this.v = view; this.fx = view.fx; this.g = new THREE.Group(); view.scene.add(this.g); this.t = 0; this.was = {}; this.k = {}; this.bolt = []; this.tmp = V(); this.fl = new Flip(view.scene); this.bits = []; this.pool = {}; }

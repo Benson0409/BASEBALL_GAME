@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BASES, FENCE_H, MOUND, fenceDist } from '../engine/field.js';
 import { weatherStyle, addMountains, addTrees, addMesas, addWater, Flags } from './scenery.js';
+import { realmGround } from './realm-ground.js';
+import { addCrowd } from './crowd.js';
 
 export const STADIUM_THEMES = [
   { id: 'classic', name: '紅磚球場' },
@@ -326,10 +328,10 @@ function addField(ctx, theme, outline, angles) {
   const turfMap = makeGrassTexture();
   const clayMap = makeClayTexture();
   textures.add(turfMap).add(clayMap);
-  const grass = detailGround(new THREE.MeshLambertMaterial({ color: theme.grass, map: turfMap }), 'grass');
+  const grass = realmGround(detailGround(new THREE.MeshLambertMaterial({ color: theme.grass, map: turfMap }), 'grass'), 0);
   ctx.blades = addBlades(ctx, theme.grass);
-  const clay = detailGround(new THREE.MeshLambertMaterial({ color: theme.clay, map: clayMap }), 'clay');
-  const track = new THREE.MeshLambertMaterial({ color: theme.track, map: clayMap, vertexColors: true });
+  const clay = realmGround(detailGround(new THREE.MeshLambertMaterial({ color: theme.clay, map: clayMap }), 'clay'), 1);
+  const track = realmGround(new THREE.MeshLambertMaterial({ color: theme.track, map: clayMap, vertexColors: true }), 1);
 
   const outerTurf = outline.map((point) => point.clone().multiplyScalar(0.994));
   const warningOutline = [...angles.map((angle) => fencePoint(angle)),
@@ -527,7 +529,10 @@ function sectionEnds(angles) {
   return [...outfield, ...[...right, ...left].map(([x, z]) => new THREE.Vector3(x, 0, z))];
 }
 
-function addGrandstands(ctx, theme, outline, random) {
+// 啦啦隊舞台：一、三壘側看台前三排，休息區後上方。座標：沿看台 lat、往看台上方 depth
+export const STAGE = { x: 35, z: -12, nx: 0.8944, nz: 0.4472, y: 2.38, floor: 1.25, tread: 0.88, rise: 0.51 };
+const nearStage = p => Math.hypot(Math.abs(p.x) - STAGE.x, p.z - STAGE.z);
+function addGrandstands(ctx, theme, outline, random, palettes) {
   const { building, accents } = ctx;
   const fans = Array.from({ length: 6 }, () => []);
   const tiers = [
@@ -553,6 +558,13 @@ function addGrandstands(ctx, theme, outline, random) {
     const seatingGap = i % 4 === 0 ? 0.15 : 0.095;
     const bucket = fans[Math.floor(i * fans.length / outline.length)];
 
+    const mid = p.clone().lerp(q, 0.5), stage = nearStage(mid) < 1, close = nearStage(mid) < 20;
+    if (stage) {
+      const [main, , bright] = palettes[mid.x > 0 ? 0 : 1], turn = Math.atan2(p.z - q.z, q.x - p.x), at = (lat, depth, y) => mid.clone().addScaledVector(q.clone().sub(p).normalize(), lat).addScaledVector(normal, depth).setY(y);
+      const c = at(0, 1.15, 0); building.box(c.x, 1.55, c.z, 7.6, 1.5, 3, main, turn); building.box(c.x, STAGE.y - 0.05, c.z, 7.8, 0.1, 3.16, 0xc9a878, turn);
+      const f = at(0, -0.38, 0); building.box(f.x, 2.12, f.z, 7.62, 0.16, 0.06, bright, turn); building.box(f.x, 1.02, f.z, 7.62, 0.12, 0.06, bright, turn);
+      for (const s of [-1, 1]) { const d = at(s * 3.32, 2, 0); building.add(new THREE.CylinderGeometry(0.36, 0.36, 0.62, 20).translate(d.x, STAGE.y + 0.33, d.z), main); building.add(new THREE.CylinderGeometry(0.375, 0.375, 0.05, 20).translate(d.x, STAGE.y + 0.66, d.z), 0xf3ead6); building.add(new THREE.CylinderGeometry(0.385, 0.385, 0.06, 20).translate(d.x, STAGE.y + 0.55, d.z), bright); }
+    }
     for (const tier of tiers) {
       const { offset, floor, rows, tread, rise } = tier;
       const [front, frontEnd] = section(offset, floor);
@@ -577,6 +589,7 @@ function addGrandstands(ctx, theme, outline, random) {
           building.quad(c, d, d.clone().addScaledVector(UP, rise), c.clone().addScaledVector(UP, rise), stepsDark);
         }
 
+        if (stage && tier === tiers[0] && row < 3) continue;
         const [seatA, seatB] = section(depth + 0.63, y + 0.28);
         const start = seatA.clone().lerp(seatB, seatingGap);
         const end = seatA.clone().lerp(seatB, 1 - seatingGap);
@@ -590,10 +603,10 @@ function addGrandstands(ctx, theme, outline, random) {
 
         const crowdSeats = 6;
         for (let seat = 0; seat < crowdSeats; seat++) {
-          if (random() < 0.13) continue;
+          const edge = stage && tier === tiers[0] && seat % 5 === 0; if (random() < 0.13 && !edge) continue;
           const fraction = (seat + 0.5 + (random() - 0.5) * 0.38) / crowdSeats;
           const fan = start.clone().lerp(end, fraction).addScaledVector(normal, -0.18 + random() * 0.1);
-          bucket.push({ fan, yaw: Math.atan2(-normal.x, -normal.z), size: 0.78 + random() * 0.22 });
+          const detail = close && tier === tiers[0] ? nearStage(fan) < 8.5 ? 2 : 1 : 0; bucket.push({ fan, yaw: Math.atan2(-normal.x, -normal.z), size: 1, aisle: edge, detail });
         }
       }
       const [walkA, walkB] = section(offset + rows * tread, back.y);
@@ -752,84 +765,6 @@ function addTowers(ctx, theme, locations) {
     }
     ctx.accents.box(x, height + 1.69, z, 0.22, 0.22, 0.22, 0xed795e);
   }
-}
-
-function crowdMaterial(uniforms) {
-  const material = new THREE.MeshLambertMaterial();
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.stadiumTime = uniforms.time;
-    shader.uniforms.stadiumCheer = uniforms.cheer;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>
-        attribute vec3 fanSkin; attribute vec3 fanHair; attribute float part;
-        uniform float stadiumTime;
-        uniform float stadiumCheer;
-      `)
-      .replace('#include <color_vertex>', `#include <color_vertex>
-        if (part > 2.5) vColor.rgb = vec3(0.09, 0.075, 0.07); else if (part > 1.5) vColor.rgb = fanHair; else if (part > 0.5) vColor.rgb = fanSkin;
-      `)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vec3 seat = instanceMatrix[3].xyz;
-        float phase = dot(seat.xz, vec2(0.43, 0.71));
-        float aptitude = 0.72 + 0.28 * sin(phase * 1.79);
-        float bounce = max(0.0, sin(stadiumTime * (7.5 + aptitude) + phase));
-        if (abs(position.x) > 0.17 && position.y < 0.42) { // 歡呼時手臂往上甩
-          float up = clamp(stadiumCheer * 1.5 * aptitude, 0.0, 1.0) * (0.7 + 0.3 * bounce); float reach = 0.36 - position.y; transformed.y = mix(position.y, 0.36 + reach * 1.25, up); transformed.x *= 1.0 + up * reach * 0.5; }
-        transformed.y += bounce * bounce * aptitude * stadiumCheer * 0.4;
-        transformed.x += sin(stadiumTime * 2.9 + phase) * position.y * (0.026 + stadiumCheer * 0.13);
-      `);
-  };
-  material.customProgramCacheKey = () => 'stadium-crowd-v2';
-  return material;
-}
-
-function fanGeometry(near) {
-  const parts = [], add = (g, part) => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); q.setAttribute('part', new THREE.BufferAttribute(new Float32Array(q.attributes.position.count).fill(part), 1)); parts.push(q); };
-  const n = near ? 12 : 6, m = near ? 8 : 4;
-  add(new THREE.CapsuleGeometry(0.155, 0.13, near ? 4 : 2, n).scale(1, 1, 0.78).translate(0, 0.19, 0), 0);
-  add(new THREE.SphereGeometry(0.135, n, m).translate(0, 0.5, 0), 1);
-  add(new THREE.SphereGeometry(0.146, n, near ? 6 : 3, 0, TAU, 0, Math.PI * 0.55).rotateX(-0.32).translate(0, 0.512, -0.008), 2);
-  for (const s of [-1, 1]) {
-    add(new THREE.CapsuleGeometry(0.043, 0.15, near ? 3 : 1, near ? 7 : 4).rotateZ(s * 0.12).translate(s * 0.215, 0.245, 0.02), 0);
-    add(new THREE.SphereGeometry(0.047, near ? 7 : 4, near ? 5 : 3).translate(s * 0.23, 0.11, 0.03), 1);
-    if (near) add(new THREE.SphereGeometry(0.017, 6, 5).scale(1, 1.3, 0.6).translate(s * 0.05, 0.505, 0.127), 3);
-  }
-  if (near) { add(new THREE.CylinderGeometry(0.1, 0.1, 0.012, 12).translate(0, 0.545, 0.115), 2); add(new THREE.BoxGeometry(0.05, 0.01, 0.01).translate(0, 0.445, 0.124), 3); }
-  const g = mergeGeometries(parts); for (const p of parts) p.dispose(); return g;
-}
-
-function addCrowd(ctx, sections, palettes, random, uniforms) {
-  const material = crowdMaterial(uniforms), shapes = [fanGeometry(false), fanGeometry(true)];
-  const skinTones = [0xffc99e, 0xe8a273, 0xb87958, 0x8f563e, 0xf5d0ad, 0xd09164], hairs = [0x1d1613, 0x3a261a, 0x5a3b22, 0x8a6234, 0x2a2a2e];
-  const neutrals = [0xe6bb7c, 0xe6d3a7, 0xb67a60, 0x79a5b0, 0xb6b9a4, 0xd07453];
-  const colors = [...palettes[0], ...palettes[1], ...neutrals].map((color) => new THREE.Color(color));
-  const pose = new THREE.Object3D();
-  // 本壘後方是投球視角的背景，用細節較多的觀眾
-  const groups = []; for (const section of sections) for (const near of [0, 1]) { const list = section.filter(({ fan }) => (fan.z > 9 && fan.y < 6 ? 1 : 0) === near); if (list.length) groups.push([near, list]); }
-  for (const [index, [near, section]] of groups.entries()) {
-    const part = shapes[near].clone();
-    const skins = new Float32Array(section.length * 3), hair = new Float32Array(section.length * 3);
-    const crowd = new THREE.InstancedMesh(part, material, section.length);
-    crowd.name = `觀眾 ${index + 1}`;
-    section.forEach(({ fan, yaw, size }, i) => {
-      pose.position.copy(fan);
-      pose.rotation.y = yaw + (random() - 0.5) * 0.64;
-      pose.scale.set(size, size * (0.91 + random() * 0.22), size);
-      pose.updateMatrix();
-      crowd.setMatrixAt(i, pose.matrix);
-      crowd.setColorAt(i, tint(colors[Math.floor(random() * colors.length)], 0.82 + random() * 0.26));
-      new THREE.Color(skinTones[Math.floor(random() * skinTones.length)]).toArray(skins, i * 3);
-      (random() < 0.42 ? colors[Math.floor(random() * 6)] : new THREE.Color(hairs[Math.floor(random() * hairs.length)])).toArray(hair, i * 3);
-    });
-    part.setAttribute('fanSkin', new THREE.InstancedBufferAttribute(skins, 3));
-    part.setAttribute('fanHair', new THREE.InstancedBufferAttribute(hair, 3));
-    crowd.instanceMatrix.needsUpdate = true;
-    crowd.instanceColor.needsUpdate = true;
-    crowd.computeBoundingSphere();
-    crowd.boundingSphere.radius += 0.56;
-    ctx.group.add(crowd);
-  }
-  for (const g of shapes) g.dispose();
 }
 
 function addScoreboard(ctx, theme, palettes, names) {
@@ -1136,7 +1071,7 @@ function addHarbor(ctx, random) {
 }
 
 export const isIndoor = id => !!THEMES[id]?.indoor;
-export function createStadium({ weather = null, flag = 'us', homeAbbr = '', awayAbbr = '', theme = 'classic', homeColors, awayColors, homeName = '', awayName = '' } = {}) {
+export function createStadium({ near: fine = true, weather = null, flag = 'us', homeAbbr = '', awayAbbr = '', theme = 'classic', homeColors, awayColors, homeName = '', awayName = '' } = {}) {
   const id = Object.hasOwn(THEMES, theme) ? theme : 'classic';
   const style = weatherStyle(THEMES[id], weather?.kind);
   const group = new THREE.Group();
@@ -1160,13 +1095,14 @@ export function createStadium({ weather = null, flag = 'us', homeAbbr = '', away
   const outline = sectionEnds(angles);
   const palettes = [teamPalette(homeColors, [0x629cb1, 0x335c70, 0xe5ba69]),
     teamPalette(awayColors, [0xc9745f, 0x744d52, 0xebc78a])];
-  const uniforms = { time: { value: 0 }, cheer: { value: 0 } };
+  const uniforms = { time: { value: 0 }, cheer: { value: 0 }, towel: { value: 0 } };
 
   addField(ctx, style, outline, angles);
   addFence(ctx, style, angles);
-  const seats = addGrandstands(ctx, style, outline, random);
+  const seats = addGrandstands(ctx, style, outline, random, palettes);
   addBackstop(ctx, style);
   addTeamAreas(ctx, style, palettes);
+  if (!fine) for (const s of seats) for (const f of s) f.plain = true;
   addCrowd(ctx, seats, palettes, random, uniforms);
   const setScoreboard = addScoreboard(ctx, style, palettes, [homeName, awayName]);
 
@@ -1191,9 +1127,9 @@ export function createStadium({ weather = null, flag = 'us', homeAbbr = '', away
     textures.add(background);
   }
 
-  ctx.mesh('看台與球場設施', ctx.building.geometry(), ctx.lambert);
+  ctx.mesh('看台與球場設施', ctx.building.geometry(), realmGround(new THREE.MeshLambertMaterial({ vertexColors: true }), 2));
   ctx.mesh('內野白線', ctx.playing.geometry(), ctx.lambert).receiveShadow = true;
-  ctx.mesh('燈光、牆頂黃線與標竿', ctx.accents.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true }));
+  ctx.mesh('燈光、牆頂黃線與標竿', ctx.accents.geometry(), realmGround(new THREE.MeshBasicMaterial({ vertexColors: true }), 4));
 
   const sun = new THREE.DirectionalLight(style.sunlight, style.sunPower * 0.88);
   sun.name = '球場主光';
@@ -1215,8 +1151,9 @@ export function createStadium({ weather = null, flag = 'us', homeAbbr = '', away
       flags.update(Number.isFinite(t) ? t : 0, weather); if (clouds && weather) { clouds.position.x = Math.sin((t || 0) * 0.004 * (1 + weather.v)) * 45; }
       const elapsed = Number.isFinite(dt) ? Math.max(0, dt) : 0;
       uniforms.time.value = Number.isFinite(t) ? t : uniforms.time.value + elapsed;
-      uniforms.cheer.value *= Math.exp(-elapsed * 1.55);
+      uniforms.towel.value *= Math.exp(-elapsed * 1.3); uniforms.cheer.value = Math.max(uniforms.cheer.value * Math.exp(-elapsed * 1.55), uniforms.towel.value * 0.62); if (ctx.towels) ctx.towels.visible = Math.max(uniforms.towel.value, uniforms.cheer.value) > 0.3;
     },
+    wave(level = 1) { uniforms.towel.value += (level - uniforms.towel.value) * 0.07; },
     cheer(level) {
       if (Number.isFinite(level)) {
         uniforms.cheer.value = Math.max(uniforms.cheer.value, THREE.MathUtils.clamp(level, 0, 1));

@@ -1,7 +1,7 @@
 import './menus.css';
 import { SKILLS } from '../engine/skills.js';
 import { ICON } from './skill-icons.js';
-import { signature } from '../engine/signature.js';
+import { signature, isMage } from '../engine/signature.js';
 import { settingsHTML } from './settings.js';
 import { picker, closePicker } from './picker.js';
 import { WX_CHOICES } from '../engine/weather.js';
@@ -141,7 +141,7 @@ function playerCard(entry) {
     el('div', 'mn-card-team', el('strong', '', team.name), el('span', '', leagueName(team.league))),
     el('div', 'mn-card-identity', number, el('div', '', el('h2', '', player.name),
       player.en && player.en !== player.name ? el('div', 'mn-card-en', player.en) : null,
-      el('p', '', `${roles.join('／')} · ${handed}${player.throws ? `／${handNames[player.throws] ?? '—'}投` : ''}`))),
+      el('p', '', `${roles.join('／')} · ${handed}${player.throws ? `／${handNames[player.throws] ?? '—'}投` : ''}`), isMage(player) ? el('span', 'mn-mage', '魔法系') : null)),
     el('p', 'mn-statline', (player.stat || '暫無成績') + (player.ev ? `　最快擊球 ${player.ev[1]} km/h` : '')),
     el('div', 'mn-card-ratings', ...['ovr', 'con', 'pow', 'eye', 'spd', 'fld', 'arm']
       .map(skill => bar(abilityNames[skill], skill === 'ovr' ? player.ovr : player.r?.[skill]))),
@@ -429,7 +429,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
         el('label', 'mn-watch', watch, '電腦對戰觀戰')));
     indoor();
 
-    const intro = settings.skills ? el('div', 'mn-skill-tip', el('p', '', '打到球的瞬間會隨機抽一招問你要不要用，投手與守備也有。每招都要冷卻，看準時機再放。'), button('看全部 30 招', () => showSkills(showQuick, '回比賽設定'), { className: 'mn-quiet' })) : '';
+    const intro = settings.skills ? el('div', 'mn-skill-tip', el('p', '', '打到球的瞬間會隨機抽一招問你要不要用，投手與守備也有。每招都要冷卻，看準時機再放。'), button('看全部 45 招', () => showSkills(showQuick, '回比賽設定'), { className: 'mn-quiet' })) : '';
     screen('quick', settings.skills ? '特殊能力大亂鬥' : '快速比賽', el('div', '', intro, sides, options), el('div', 'mn-footer-row', feedback, next));
   }
 
@@ -560,7 +560,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
         if (team.id === focusId) target = control === 'cancel' ? cancel : remove;
         return row;
       }));
-      if (!saved.length) list.append(el('div', 'mn-empty mn-star-empty', el('h2', '', '組出你的夢幻隊'), el('p', '', '中職、日職、美職 1,384 名球員任你挑，也可以按「建立球隊」後用自動組隊先排好再微調。'), el('div', 'mn-star-line', ...[...leagues.map(([id]) => available.filter(team => team.league === id).flatMap(team => team.players.map(player => ({ player, team })))).flatMap(pool => pool.filter(e => !isPitcher(e.player)).sort((a, b) => b.player.ovr - a.player.ovr).slice(0, 2))].map(e => el('figure', '', portraitImg(e.player, e.team, ''), el('figcaption', '', e.player.name))))));
+      if (!saved.length) list.append(el('div', 'mn-empty mn-star-empty', el('h2', '', '組出你的夢幻隊'), el('p', '', '中職、日職、美職 1,364 名球員任你挑，也可以按「建立球隊」後用自動組隊先排好再微調。'), el('div', 'mn-star-line', ...[...leagues.map(([id]) => available.filter(team => team.league === id).flatMap(team => team.players.map(player => ({ player, team })))).flatMap(pool => pool.filter(e => !isPitcher(e.player)).sort((a, b) => b.player.ovr - a.player.ovr).slice(0, 2))].map(e => el('figure', '', portraitImg(e.player, e.team, ''), el('figcaption', '', e.player.name))))));
       target?.focus();
     }
 
@@ -744,8 +744,8 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
   }
 
   function showSkills(back = showHelp, label = '回玩法說明') {
-    const list = type => el('ul', '', ...Object.entries(SKILLS).filter(([, s]) => s.t === type).map(([id, s]) => el('li', '', skillIcon(id, s), el('span', 'mn-skill-text', el('strong', '', s.zh + (s.save ? '（救）' : '')), el('span', '', s.d)), el('b', '', `${s.cd} 球`))));
-    screen('skills', '30 招特殊能力', el('div', '', el('p', 'mn-skill-how', '時機到了會跳出詢問，按空白鍵發動、按 S 不用。技能隨機抽出，球員自己的專屬技能比較容易抽到。右邊的數字是用完要冷卻幾球；放完一招後，同類技能也要休息 5 球。'), el('div', 'mn-skill-grid', ...[['投手', 'p', '定好準度後詢問，只管這一球'], ['打者', 'b', '打到球的瞬間詢問；標「救」的揮空也會問'], ['守備', 'f', '球打出去後，來得及幫上忙時詢問']].map(([n, t, d]) => el('section', '', el('h2', '', n), el('p', '', d), list(t))))), null, back, label);
+    const list = type => el('ul', '', ...Object.entries(SKILLS).filter(([, s]) => (type.length > 1 ? !!s[type] : s.t === type && !s.dom && !s.spell)).map(([id, s]) => el('li', '', skillIcon(id, s), el('span', 'mn-skill-text', el('strong', '', s.zh + (s.save ? '（救）' : '')), el('span', '', s.d)), el('b', '', `${s.cd} 球`))));
+    screen('skills', '45 招特殊能力', el('div', '', el('p', 'mn-skill-how', `時機到了會跳出詢問，${document.documentElement.classList.contains('touch') ? '點「發動」或「先不用」' : '按空白鍵發動、按 S 不用'}。技能隨機抽出，球員自己的專屬技能比較容易抽到。右邊的數字是用完要冷卻幾球；放完一招後，同類技能也要休息 5 球。`), el('div', 'mn-skill-grid', ...[['投手', 'p', '定好準度後詢問，只管這一球'], ['打者', 'b', '打到球的瞬間詢問；標「救」的揮空也會問'], ['守備', 'f', '球打出去後，來得及幫上忙時詢問'], ['領域展開', 'dom', '整座球場變樣，持續 4 位打者，換局就結束。對手也能展開領域來搶，力量大的贏'], ['長效魔法', 'spell', '戴巫師帽的魔法系球員才會。跨局有效，輪到對手發揮的半局會先休息，每隊最多同時兩個']].map(([n, t, d]) => el('section', '', el('h2', '', n), el('p', '', d), list(t))))), null, back, label);
   }
 
   function showSettings() {
@@ -762,7 +762,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
     const group = (name, ...items) => el('section', 'mn-help-group', el('h2', '', name), ...items);
     const flow = el('ol', 'mn-help-flow', ...['開始集氣', '定力量', '定準度'].map(text => el('li', '', key('左鍵'), el('span', '', text))));
     screen('help', '玩法說明', el('div', 'mn-help-grid',
-      group('投球', el('ul', '', instruction(['1–5', '點選'], '選擇球種'), instruction(['滑鼠'], '移動投球目標'), instruction(['Z', 'X', 'C'], '牽制一壘、二壘、三壘'), instruction(['T'], '教練暫停，投手恢復體力'), instruction(['壓力'], '壘上有人或體力低，集氣條會變快'), instruction(['紅', '藍'], '打者的熱區與冷區')), flow),
+      group('投球', el('ul', '', instruction(['1–5', '點選'], '選擇球種'), instruction(['滑鼠'], '移動投球目標'), instruction(['Z', 'X', 'C'], '牽制一壘、二壘、三壘'), instruction(['T'], '教練暫停，投手恢復體力'), instruction(['局間'], '輪到我們守備前，可以直接換下一位投手'), instruction(['壓力'], '壘上有人或體力低，集氣條會變快'), instruction(['紅', '藍'], '打者的熱區與冷區')), flow),
       group('打擊', el('ul', '', instruction(['滑鼠'], '移動球棒'), instruction(['綠', '黃', '紅'], '甜蜜點、普通、打不好的位置'), instruction(['左鍵'], '一般揮擊'),
         instruction(['右鍵'], '強力揮擊'), instruction(['空白鍵'], '接觸打擊'), instruction(['B'], '短打'), instruction(['Q'], '開啟戰術板'))),
       group('跑壘', el('ul', '', instruction(['滾輪上', 'E'], '全部前進'), instruction(['滾輪下', 'R'], '全部回壘'), instruction(['點跑者'], '球飛到外野時會出現跑者小視窗，點頭像就只指揮他'))),
@@ -770,7 +770,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
         instruction(['空白鍵', 'S'], '出現提示時：飛撲賭一把，或穩穩接'), instruction(['W', 'A', 'S', 'D'], '手動模式移動，空白鍵飛撲'))),
       group('氣勢必殺', el('ul', '', instruction(['G'], '氣勢集滿時發動'), instruction(['投手'], '火焰魔球：更快、更難打'), instruction(['打者'], '必殺打擊：更準、更遠')),
         el('p', 'mn-help-note', '三振、安打、美技與得分都會累積氣勢。可在暫停選單關閉。')),
-      group('特殊能力大亂鬥', el('ul', '', instruction(['空白鍵'], '跳出詢問時發動技能，也可以直接點'), instruction(['S'], '這次先不用，或等時間到'), instruction(['對決'], '打者和守備都放招時比力量，輸的招式無效'), instruction(['冷卻'], '用過的招要隔幾球才能再用'), instruction(['專屬'], '球員自己的技能，能力越高越強、冷卻越短')), button('看全部 30 招', () => showSkills(), { className: 'mn-quiet' })),
+      group('特殊能力大亂鬥', el('ul', '', instruction(['空白鍵'], '跳出詢問時發動技能，也可以直接點'), instruction(['S'], '這次先不用，或等時間到'), instruction(['對決'], '打者和守備都放招時比力量，輸的招式無效'), instruction(['冷卻'], '用過的招要隔幾球才能再用'), instruction(['專屬'], '球員自己的技能，能力越高越強、冷卻越短'), instruction(['領域'], '整座球場變樣，影響接下來 4 位打者'), instruction(['魔法'], '戴巫師帽的魔法系球員專用，效果會持續好幾位打者')), button('看全部 45 招', () => showSkills(), { className: 'mn-quiet' })),
       Object.assign(group('手機', el('ul', '', instruction(['滑動'], '在畫面任何地方滑動來瞄準'), instruction(['點一下'], '點好球帶附近，準星直接移過去；集氣時點哪裡都算按下'), instruction(['右下按鈕'], '揮棒、投球、飛撲'), instruction(['放開就揮'], '在設定的「手機揮棒」開啟，單手就能打'), instruction(['左側滑動'], '手動守備時移動野手'))), { className: 'mn-help-group mn-help-phone' }),
       group('裁判與重播判決', el('ul', '', instruction(['空白鍵'], '壘上判決很接近時提出挑戰，看慢動作重播'), instruction(['S'], '接受判決'), instruction(['2 次'], '每隊每場的挑戰次數，改判成功不扣'))),
       group('天氣', el('ul', '', instruction(['風'], '右上角箭頭是風向，順風球飛得遠，逆風會被吹回來'), instruction(['雨', '雪'], '滾地球變慢、彈跳變低'), instruction(['室內'], '城市巨蛋與星光巨蛋不受天氣影響'))),

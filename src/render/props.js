@@ -1,9 +1,10 @@
 // 大招道具：Blender 做的模型（art/blender/models.py）解碼後加上卡通描邊
-import * as THREE from 'three'; import data from '../assets/skill-models.json' with { type: 'json' };
+import * as THREE from 'three'; import SKILL from '../assets/skill-models.json' with { type: 'json' }; import REALM from '../assets/realm-models.json' with { type: 'json' };
+const data = { ...SKILL, ...REALM };
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), cache = {};
 const LIN = Float32Array.from({ length: 256 }, (_, i) => { const v = i / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
 function geo(name) {
-  if (cache[name]) return cache[name]; const M = (data.models || data)[name]; if (!M) throw new Error('沒有模型 ' + name); const [lo, hi] = Array.isArray(M.box[0]) ? M.box : [M.box.slice(0, 3), M.box.slice(3)], q = new Uint16Array(bytes(M.p).buffer), n8 = new Int8Array(bytes(M.n).buffer), c8 = bytes(M.c), N = q.length / 3, p = new Float32Array(N * 3), c = new Float32Array(N * 3), e = new Float32Array(N), n = new Float32Array(N * 3);
+  if (cache[name]) return cache[name]; const M = data[name]; if (!M) throw new Error('沒有模型 ' + name); const [lo, hi] = Array.isArray(M.box[0]) ? M.box : [M.box.slice(0, 3), M.box.slice(3)], q = new Uint16Array(bytes(M.p).buffer), n8 = new Int8Array(bytes(M.n).buffer), c8 = bytes(M.c), N = q.length / 3, p = new Float32Array(N * 3), c = new Float32Array(N * 3), e = new Float32Array(N), n = new Float32Array(N * 3);
   for (let i = 0; i < N; i++) { for (let k = 0; k < 3; k++) { p[i * 3 + k] = lo[k] + (q[i * 3 + k] / 65535) * (hi[k] - lo[k]); n[i * 3 + k] = n8[i * 3 + k] / 127; c[i * 3 + k] = LIN[c8[i * 4 + k]]; } e[i] = c8[i * 4 + 3] / 255; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setAttribute('aE', new THREE.BufferAttribute(e, 1)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(bytes(M.i).buffer), 1));
   // 描邊要沿「共用位置」的平均法線推出，硬邊才不會裂開
@@ -21,3 +22,4 @@ export function prop(name, { line = 0.03, rough = 0.6, color = '#15110f', opacit
   o.morph = (k, v) => { const i = (g.userData.morphs || []).indexOf(k); if (i >= 0) b.morphTargetInfluences[i] = l.morphTargetInfluences[i] = v; }; return o;
 }
 export const propSize = n => geo(n).boundingBox;
+export const propGeo = geo; export const REALM_NAMES = Object.keys(REALM);

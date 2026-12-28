@@ -30,8 +30,8 @@ const zOf = (list, f) => { const v = list.map(f).filter(x => x != null && Number
 const npbFld = (() => { const by = {}, out = new Map(); for (const [pos, , nm0, pct, g, po, a] of REAL.npb.fld || []) (by[pos] ||= []).push({ n: nk(nm0.replace(/\(.*/, '')), pct: +pct, r: (pos === '外野手' || pos === '捕手' ? +po : +a) / +g }); for (const L of Object.values(by)) { const a = zOf(L, x => x.pct), b = zOf(L, x => x.r); for (const x of L) out.set(x.n, 0.55 * a(x.pct) + 0.6 * b(x.r) + 0.4); } return out; })();
 function attach(league, t) {
   const R = REAL[league.toLowerCase()];
-  for (const b of t.batters) { b.x = (league === 'MLB' ? R.bat[b.id.slice(1)] : league === 'NPB' ? R.bat[`${t.id}/${b.name}`] : R.bat[nk(b.name)]) || {}; if (league === 'NPB') b.x.fz = npbFld.get(nk(b.name)); }
-  for (const p of t.pitchers) p.x = (league === 'MLB' ? R.pit[p.id.replace(/\D/g, '')] : league === 'NPB' ? R.pit[`${t.id}/${p.name}`] : R.pit[nk(p.name)]) || null;
+  for (const b of t.batters) { b.x = (league === 'MLB' ? R.bat[b.id.slice(1)] : league === 'NPB' ? R.bat[b.rk || `${t.id}/${b.name}`] : R.bat[nk(b.name)]) || {}; if (league === 'NPB') b.x.fz = npbFld.get(nk(b.name)); }
+  for (const p of t.pitchers) p.x = (league === 'MLB' ? R.pit[p.id.replace(/\D/g, '')] : league === 'NPB' ? R.pit[p.rk || `${t.id}/${p.name}`] : R.pit[nk(p.name)]) || null;
 }
 // 投手球種：日職用實際配球，中職用 TrackMan 實測均速（速球／變化球兩類）
 function arsenal(league, p) {
@@ -68,7 +68,7 @@ function buildLeague(league, teams) {
       const arm = b.x.arm ? clamp(66 + (b.x.arm - 84) * 2.5) : clamp(POSF[pos][1] + adj + (hash(b.name + 'a') - 0.5) * 14), hz = zones(b.x.z, b.bats || 'R', n); // 實測傳球球速
       const prem = { C: 5, SS: 4, CF: 3, '2B': 2, '3B': 1 }[pos] || 0;
       const ovr = clamp(0.34 * con + 0.3 * pow + 0.14 * eye + 0.08 * spd + 0.14 * fld + prem + 2);
-      const stat = n ? `${b.avg != null ? b.avg.toFixed(3).replace(/^0/, '') : '-'} ${b.hr ?? 0}轟 ${b.rbi ?? 0}打點` : '本季無一軍成績';
+      const stat = b.stat ? b.stat : n ? `${b.avg != null ? b.avg.toFixed(3).replace(/^0/, '') : '-'} ${b.hr ?? 0}轟 ${b.rbi ?? 0}打點` : '本季無一軍成績';
       return { id: b.id || id('b' + i), name: nm(b.name), en: b.en, num: b.num ?? 0, pos, alt: b.alt || [], bats: b.bats || 'R', throws: b.throws || 'R', ovr, r: { con, pow, eye, spd, fld, arm }, stat, pa: n, ...(hz ? { hz } : {}), ...(b.x.max && n >= 40 ? { ev: [Math.round(b.x.ev * (league === 'MLB' ? 1.609 : 1)), Math.round(b.x.max * (league === 'MLB' ? 1.609 : 1))] } : {}) };
     });
     const pitchers = t.pitchers.map((p, i) => {
@@ -82,7 +82,7 @@ function buildLeague(league, teams) {
       const list = arsenal(league, p), tot = list.reduce((a, q) => a + (q.n || 0), 0) || 1;
       // 球質：投手整體三振力為底，再依每種球的實測揮空率與被打成績拉開差距
       const pitches = list.map((x, j) => { const w = zW[x.t], k = x.n ? x.n / (x.n + (league === 'MLB' ? 120 : 35)) : 0, adj = w && k ? -0.5 + k * (9 * (w[0](x.wh) || 0) + 4 * (w[1](x.rv ?? -x.ba) || 0)) + Math.min(6, (x.n / tot) * 10) - 3 : 6 - j * 4 + (hash(p.name + x.t) - 0.5) * 10; return { t: x.t, v: x.v, q: clamp(stf + adj) }; });
-      const stat = n ? `防禦率 ${p.era != null ? p.era.toFixed(2) : '-'} ${Math.floor(n)}局 ${p.so ?? '-'}K${p.sv ? ` ${p.sv}救援` : ''}` : '本季無一軍成績';
+      const stat = p.stat ? p.stat : n ? `防禦率 ${p.era != null ? p.era.toFixed(2) : '-'} ${Math.floor(n)}局 ${p.so ?? '-'}K${p.sv ? ` ${p.sv}救援` : ''}` : '本季無一軍成績';
       return { id: p.id || id('p' + i), name: nm(p.name), en: p.en, num: p.num ?? 0, pos: 'P', alt: [], bats: p.bats || 'R', throws: p.throws || 'R', ovr, r: { con: 22, pow: 22, eye: 25, spd: 45, fld: clamp(L.b - 6 + h * 12), arm: 72 }, stat, p: { role: p.role, velo, ctl, stf, sta, pitches } };
     });
     return { id: t.id, league, name: t.name, short: t.short, abbr: t.abbr, colors: t.colors, players: [...batters, ...pitchers] };
@@ -104,27 +104,36 @@ function mlb() {
   for (const s of splits('fld.json')) { const id = s.player.id, p = s.position?.abbreviation; if (!p || p === 'P') continue; if (!g.has(id)) g.set(id, {}); g.get(id)[p] = (g.get(id)[p] || 0) + (s.stat.gamesPlayed || 0); }
   let zhm = {}; try { zhm = J('data/raw/mlb-zh.json'); } catch {}
   Object.assign(zhm, { 'Pete Crow-Armstrong': '克羅阿姆斯壯' });
-  const num = v => (v == null || isNaN(+v) ? null : +v);
+  const num = v => (v == null || v === '' || isNaN(+v) ? null : +v);
+  // 官方 40 人名單，2026-12-28 抓取：不在名單上的自由球員不列入，背號以名單為準
+  const r40 = J(d + 'roster.json'), last = J(d + 'last.json'), jp = J(d + 'jp.json'), on = new Map(r40.players.map(r => [r.id, r])); for (const p of r40.people) people.set(p.id, p);
+  const teamOf = id => teams.get(on.get(id)?.team), no = (id, p) => num(on.get(id)?.num) ?? num(p.primaryNumber), seen = new Set();
+  const old = s => `去年 ${s}`;
   const teams = new Map(Object.entries(MLBZH).map(([id, m]) => [+id, { id: 'mlb-' + id, name: m[0], short: m[1], colors: { p: m[2], s: m[3], a: m[4] }, batters: [], pitchers: [] }]));
   for (const t of J(d + 'teams.json').teams) if (teams.has(t.id)) teams.get(t.id).abbr = t.abbreviation;
   const PM = { ff: 'FF', si: 'SI', fc: 'FC', sl: 'SL', ch: 'CH', cu: 'CU', fs: 'FS', kn: 'KN', st: 'ST', sv: 'CU' };
-  for (const s of splits('hit.json')) {
-    const pid = s.player.id, p = people.get(pid), t = teams.get(p?.currentTeam?.id) || teams.get(s.team?.id); if (!p || !t) continue;
+  const H = splits('hit.json'), PT = splits('pit.json'), had = (L, id, f) => L.some(s => s.player.id === id && f(s.stat)); // 今年因傷沒有出賽的人用去年成績
+  for (const s of last.hit) if (on.has(s.player.id) && !had(H, s.player.id, x => x.plateAppearances >= 40)) H.push({ ...s, old: 1 }); for (const s of last.pit) if (on.has(s.player.id) && !had(PT, s.player.id, x => +x.inningsPitched >= 10)) PT.push({ ...s, old: 1 });
+  const uniq = L => { const m = new Map(); for (const s of L) m.set(s.player.id, s); return [...m.values()]; };
+  for (const s of uniq(H)) {
+    const pid = s.player.id, p = people.get(pid), t = teamOf(pid); if (!p || !t) continue; seen.add(pid);
     const isP = p.primaryPosition.abbreviation === 'P'; if (isP) continue;
     const gp = Object.entries(g.get(pid) || {}).filter(e => e[0] !== 'DH').sort((a, b) => b[1] - a[1]);
-    const pos = gp[0]?.[0] && POSF[gp[0][0]] ? gp[0][0] : 'DH', x = s.stat;
-    t.batters.push({ id: 'm' + pid, name: zhm[p.fullName] || p.fullName, en: p.fullName, num: num(p.primaryNumber), pos, alt: gp.slice(1).filter(e => e[1] >= 5 && POSF[e[0]]).map(e => e[0]), bats: p.batSide?.code, throws: p.pitchHand?.code, pa: x.plateAppearances, avg: num(x.avg), obp: num(x.obp), slg: num(x.slg), hr: x.homeRuns, rbi: x.rbi, sb: x.stolenBases, bb: x.baseOnBalls, so: x.strikeOuts, sprint: sprint.get(pid) });
+    const pp = p.primaryPosition.abbreviation, pos = gp[0]?.[0] && POSF[gp[0][0]] ? gp[0][0] : POSF[pp] ? pp : 'DH', x = s.stat;
+    t.batters.push({ id: 'm' + pid, name: zhm[p.fullName] || p.fullName, en: p.fullName, num: no(pid, p), pos, alt: gp.slice(1).filter(e => e[1] >= 5 && POSF[e[0]]).map(e => e[0]), bats: p.batSide?.code, throws: p.pitchHand?.code, pa: x.plateAppearances, avg: num(x.avg), obp: num(x.obp), slg: num(x.slg), hr: x.homeRuns, rbi: x.rbi, sb: x.stolenBases, bb: x.baseOnBalls, so: x.strikeOuts, sprint: sprint.get(pid), ...(s.old ? { stat: old(`${x.avg} ${x.homeRuns}轟 ${x.rbi}打點`) } : {}) });
   }
-  for (const s of splits('pit.json')) {
-    const pid = s.player.id, p = people.get(pid), t = teams.get(p?.currentTeam?.id) || teams.get(s.team?.id); if (!p || !t) continue;
+  for (const s of uniq(PT)) {
+    const pid = s.player.id, p = people.get(pid), t = teamOf(pid); if (!p || !t) continue; seen.add(pid);
     if (!['P', 'TWP'].includes(p.primaryPosition.abbreviation)) continue;
     const x = s.stat, ip = Math.floor(+x.inningsPitched) + ((+x.inningsPitched * 10) % 10) / 3, u = use.get(pid), v = spd.get(pid);
     const mix = {}; if (u && v) for (const k in PM) { const n = +u['n_' + k]; if (n > 3) { const c = PM[k]; if (!mix[c] || mix[c].n < n) mix[c] = { t: c, n, v: Math.round(+v[k + '_avg_speed'] * 1.609) }; } }
     const pitches = Object.values(mix).sort((a, b) => b.n - a.n);
     const top = pitches.length ? Math.max(...pitches.map(q => q.v || 0)) + 4 : null;
-    t.pitchers.push({ two: p.primaryPosition.abbreviation === 'TWP', id: 'm' + pid + 'p', name: zhm[p.fullName] || p.fullName, en: p.fullName, num: num(p.primaryNumber), throws: p.pitchHand?.code, bats: p.batSide?.code === 'S' ? 'R' : p.batSide?.code, role: x.gamesStarted >= x.gamesPlayed * 0.5 ? 'SP' : x.saves >= 12 ? 'CL' : 'RP', ip, era: num(x.era), so: x.strikeOuts, bb: x.baseOnBalls, whip: num(x.whip), sv: x.saves, veloMax: top, pitches: pitches.length ? pitches : null });
+    t.pitchers.push({ two: p.primaryPosition.abbreviation === 'TWP', id: 'm' + pid + 'p', name: zhm[p.fullName] || p.fullName, en: p.fullName, num: no(pid, p), throws: p.pitchHand?.code, bats: p.batSide?.code === 'S' ? 'R' : p.batSide?.code, role: x.gamesStarted >= x.gamesPlayed * 0.5 ? 'SP' : x.saves >= 12 ? 'CL' : 'RP', ip, era: num(x.era), so: x.strikeOuts, bb: x.baseOnBalls, whip: num(x.whip), sv: x.saves, veloMax: top, pitches: pitches.length ? pitches : null, ...(s.old ? { stat: old(`防禦率 ${x.era} ${Math.floor(ip)}局 ${x.strikeOuts}K`) } : {}) });
   }
-  for (const t of teams.values()) trim(t);
+  for (const q of jp) { const t = teams.get(on.get(q.pid)?.team); if (t) t[q.kind].push(q.rec); } // 今年冬天從日職過去的球員，用日職成績換算
+  // 名單上還沒有背號的人：用他之前的背號，衝突時給空號
+  for (const t of teams.values()) { trim(t); const all = [...t.batters, ...t.pitchers], who = new Map(), key = p => p.id.replace(/p$/, ''); for (const p of all) if (p.num != null && !who.has(p.num)) who.set(p.num, key(p)); let k = 60; for (const p of all) if (p.num == null || who.get(p.num) !== key(p)) { const twin = all.find(q => q !== p && key(q) === key(p) && q.num != null); if (twin) { p.num = twin.num; continue; } while (who.has(k)) k++; p.num = k; who.set(k, key(p)); } }
   return [...teams.values()];
 }
 // 每隊保留：每守位至少一人、總共 14 野手；6 先發 7 牛棚

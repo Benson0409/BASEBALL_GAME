@@ -8,7 +8,7 @@ export function flyPath(p0, v0, { spin = 0, sec = 11, batted = false, env = null
   let { x, y, z } = p0, [vx, vy, vz] = v0;
   const pts = [], n = Math.round(sec * HZ);
   const r = { pts, bounce: -1, wall: -1, hr: -1, grd: false, rest: n, stand: -1, fair: null, foulAt: -1, dist: 0, land: null, apex: y, spd: [] };
-  let rolling = false, bounces = 0; const wx = env ? env.x * 0.55 : 0, wz = env ? env.z * 0.55 : 0, RF = env?.roll || 1, KP = env?.keep || 1;
+  let rolling = false, bounces = 0; const wx = env ? env.x * 0.55 : 0, wz = env ? env.z * 0.55 : 0, RF = env?.roll || 1, KP = env?.keep || 1, GR = G * (env?.g || 1);
   for (let i = 0; i <= n; i++) {
     pts.push(x, y, z); const sp = Math.hypot(vx, vy, vz); r.spd.push(sp); if (y > r.apex) r.apex = y;
     if (r.hr >= 0 && y < 0.1) { r.rest = i; break; }
@@ -19,7 +19,7 @@ export function flyPath(p0, v0, { spin = 0, sec = 11, batted = false, env = null
       const h = Math.hypot(vx, vz) || 1e-6;
       const k = Math.min(1, Math.max(0, y / 9)), rx = vx - wx * k, rz = vz - wz * k, rs = Math.hypot(rx, vy, rz); // 風越高越強
       const ax = -KD * rs * rx - spin * KL * sp * vy * (vx / h), az = -KD * rs * rz - spin * KL * sp * vy * (vz / h);
-      const ay = -G - KD * rs * vy + spin * KL * sp * h;
+      const ay = -GR - KD * rs * vy + spin * KL * sp * h;
       vx += ax * DT; vy += ay * DT; vz += az * DT;
     }
     const px = x, pz = z; x += vx * DT; y += vy * DT; z += vz * DT;
