@@ -1,5 +1,5 @@
 // 球場的遠景、旗桿與天氣畫面
-import * as THREE from 'three';
+import * as THREE from 'three'; import { fenceDist } from '../engine/field.js';
 const TAU = Math.PI * 2, V = (x, y, z) => new THREE.Vector3(x, y, z), C = (a, b, k) => new THREE.Color(a).lerp(new THREE.Color(b), k).getHex(), CS = (a, b, k) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString();
 // 依天氣調整球場顏色與光線；室內不變
 export function weatherStyle(s, w) {
@@ -41,6 +41,8 @@ function flagCanvas(kind, T) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 export const POLES = [{ x: -26.5, z: -119, h: 15.5 }, { x: -21.5, z: -120, h: 18 }, { x: -31.5, z: -117.5, h: 15.5 }]; // 主隊、國旗、客隊
+// 旗桿跟著外野牆的位置走；中外野偏左、記分板旁
+export const placePoles = () => { for (const [i, p] of POLES.entries()) { const a = [-0.2175, -0.177, -0.262][i], r = fenceDist(a) + 1.6; p.x = Math.sin(a) * r; p.z = -Math.cos(a) * r; } };
 export class Flags {
   constructor(group, kinds, teams, textures) {
     this.up = 1; this.f = []; const pm = new THREE.MeshLambertMaterial({ color: '#dfe4e6' });

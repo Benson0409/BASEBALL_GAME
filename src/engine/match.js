@@ -3,7 +3,7 @@ import { PITCH, ZONE, inZone, makePitch, pitchPos, REL_Z } from './pitches.js';
 import { Play, POS, alignment } from './play.js';
 import { cpuPitch, cpuSwing, cpuManage, gauss } from './ai.js';
 import { DT } from './flight.js';
-import { BASES } from './field.js';
+import { BASES, setPark } from './field.js';
 import { heatAt } from './heat.js';
 import { SKILLS, REST, ASK, KNOCK, force, draw, wants, cpuPitchSkill, cpuBatSkill, cpuField } from './skills.js'; import { signature } from './signature.js';
 const amp = (T, id, pw = 1) => (T[id] ? 1 + (T[id] - 1) * pw : 1);
@@ -37,7 +37,8 @@ class Side {
 Object.defineProperty(Side.prototype, 'tactic', { get() { return this.order_; }, set(v) { this.order_ = v; } });
 
 export class Match {
-  constructor({ away, home, innings = 9, difficulty = 'pro', rng = makeRng(), human = null, fielding = 'auto', autoBat = false, autoPitch = false, superOn = true, pace = 1, askDive = false, skills = false, weather = null }) {
+  constructor({ away, home, innings = 9, difficulty = 'pro', rng = makeRng(), human = null, fielding = 'auto', autoBat = false, autoPitch = false, superOn = true, pace = 1, askDive = false, skills = false, weather = null, park = 'classic' }) {
+    setPark(park);
     this.weather = weather;
     this.rng = rng; this.innings = innings; this.opts = { ...DIFF[difficulty] }; this.human = human; this.fielding = fielding; this.autoBat = autoBat; this.autoPitch = autoPitch; this.LEAD = 0.09; this.askDive = askDive; this.superOn = superOn && !skills; this.skillOn = skills; this.cd = [new Map(), new Map()]; this.rest = [0, 1].map(() => ({ p: 0, b: 0, f: 0 })); this.offer = null; this.noP = 0; this.sk = { p: null, b: null, f: null }; this.skT = { p: 0, b: 0, f: 0 }; this.skS = {}; this.sig = [{}, {}]; this.dom = null; this.spells = []; this.pace = pace; this.visits = [innings > 5 ? 3 : 2, innings > 5 ? 3 : 2]; this.calm = 0; this.mo = [0, 0]; this.fire = [false, false];
     const sc = clamp(innings / 9, 0.55, 1); this.T = [new Side(away, sc), new Side(home, sc)]; this.score = [0, 0]; this.line = [[], []]; this.hits = [0, 0]; this.errs = [0, 0];

@@ -1,14 +1,22 @@
 import { makeBand, compose, songStep, songLen, themeStep, THEME, STYLE, anthemOf, anthemStep } from './music.js';
 // 全程序化音效（WebAudio）
-let ac, master, mus, mvol = 0.8, crowdG, crowdF, noiseBuf, vol = 0.7;
+// 混音：音效分成手感、短旋律、爆炸、介面四軌，和音樂、觀眾一起進總線，最後用限幅器收尾。
+// 爆炸類同時只留一個主角，短旋律不互疊並對齊音樂的拍點與調性，大聲的瞬間音樂自動讓開。
+let ac, dst, sum, master, mus, duckG, mvol = 0.8, crowdG, crowdF, noiseBuf, vol = 0.7, at = 0, tr = 1; const bus = {};
+const gain = (v, to) => { const g = ac.createGain(); g.gain.value = v; g.connect(to); return g; };
+const comp = (th, knee, ratio, atk, rel) => { const c = ac.createDynamicsCompressor(); for (const [k, v] of Object.entries({ threshold: th, knee, ratio, attack: atk, release: rel })) c[k].value = v; return c; };
 function init() {
-  if (ac) return; ac = new (window.AudioContext || window.webkitAudioContext)(); const comp = ac.createDynamicsCompressor(); master = ac.createGain(); master.gain.value = vol; master.connect(comp).connect(ac.destination); mus = ac.createGain(); mus.gain.value = mvol / 0.8; mus.connect(master);
+  if (ac) return; ac = new (window.AudioContext || window.webkitAudioContext)(); master = gain(vol, ac.destination);
+  const limit = comp(-5, 0, 20, 0.002, 0.09), glue = comp(-18, 14, 2.4, 0.012, 0.22), mid = gain(0.56, limit); limit.connect(gain(1.2, master)); glue.connect(mid); sum = gain(1, glue); // 兩段壓縮都會自動補大音量，這裡扣回來
+  for (const [k, v] of Object.entries({ foley: 0.8, sting: 1.15, ui: 0.75 })) bus[k] = gain(v, sum); const soft = ac.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 5200; soft.connect(sum); bus.heavy = gain(0.46, soft); // 爆炸軌削掉刺耳的高頻
+  duckG = gain(1, sum); mus = gain(mvol / 0.8, duckG); dst = bus.foley;
   noiseBuf = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate); const d = noiseBuf.getChannelData(0); let b = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = b * 0.6 + w * 0.4; d[i] = b * 1.6; }
-  const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true; crowdF = ac.createBiquadFilter(); crowdF.type = 'bandpass'; crowdF.frequency.value = 520; crowdF.Q.value = 0.55; crowdG = ac.createGain(); crowdG.gain.value = 0; n.connect(crowdF).connect(crowdG).connect(master); n.start();
+  // 觀眾聲：三個人聲共振帶，各自緩慢起伏，才像一群人而不是雜訊
+  const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true; crowdF = []; crowdG = gain(0, sum); for (const [f, q, v, w] of [[460, 1.1, 1, 0.31], [840, 1.5, 0.62, 0.47], [1420, 1.8, 0.26, 0.73]]) { const k = ac.createBiquadFilter(), g = gain(v, crowdG), o = ac.createOscillator(); k.type = 'bandpass'; k.frequency.value = f; k.Q.value = q; o.frequency.value = w; o.connect(gain(v * 0.24, g.gain)); o.start(); n.connect(k).connect(g); crowdF.push(k); } n.start();
 }
-const now = () => ac.currentTime;
-function noise(t, dur, type, f, q, g, f2) { const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true; const b = ac.createBiquadFilter(); b.type = type; b.frequency.setValueAtTime(f, t); if (f2) b.frequency.exponentialRampToValueAtTime(f2, t + dur); b.Q.value = q; const a = ac.createGain(); a.gain.setValueAtTime(g, t); a.gain.exponentialRampToValueAtTime(0.0008, t + dur); s.connect(b).connect(a).connect(master); s.start(t, Math.random() * 2); s.stop(t + dur + 0.02); }
-function tone(t, f, dur, type, g, f2, atk = 0.004) { const o = ac.createOscillator(), a = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur); a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(g, t + atk); a.gain.exponentialRampToValueAtTime(0.0008, t + dur); o.connect(a).connect(master); o.start(t); o.stop(t + dur + 0.02); }
+const now = () => at || ac.currentTime;
+function noise(t, dur, type, f, q, g, f2) { const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true; const b = ac.createBiquadFilter(); b.type = type; b.frequency.setValueAtTime(f, t); if (f2) b.frequency.exponentialRampToValueAtTime(f2, t + dur); b.Q.value = q; const a = ac.createGain(); a.gain.setValueAtTime(g, t); a.gain.exponentialRampToValueAtTime(0.0008, t + dur); s.connect(b).connect(a).connect(dst); s.start(t, Math.random() * 2); s.stop(t + dur + 0.02); }
+function tone(t, f, dur, type, g, f2, atk = 0.004) { f *= tr; if (f2) f2 *= tr; const o = ac.createOscillator(), a = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur); a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(g, t + atk); a.gain.exponentialRampToValueAtTime(0.0008, t + dur); o.connect(a).connect(dst); o.start(t); o.stop(t + dur + 0.02); }
 const S = {
   hit(k = 0.6) { const t = now(); noise(t, 0.05, 'highpass', 1800, 0.7, 0.9 * k + 0.2); tone(t, 900 + 500 * k, 0.09, 'triangle', 0.7, 380); tone(t, 190, 0.13, 'sine', 0.8 * k + 0.2, 70); noise(t + 0.01, 0.22, 'bandpass', 2400, 1.2, 0.25 * k); },
   tip() { const t = now(); noise(t, 0.04, 'highpass', 2500, 0.7, 0.4); tone(t, 1500, 0.05, 'triangle', 0.25, 900); },
@@ -19,7 +27,7 @@ const S = {
   ui() { tone(now(), 720, 0.05, 'triangle', 0.14, 900); }, move() { tone(now(), 520, 0.03, 'triangle', 0.08); }, confirm() { const t = now(); tone(t, 520, 0.08, 'triangle', 0.18); tone(t + 0.07, 780, 0.13, 'triangle', 0.18); }, back() { tone(now(), 460, 0.09, 'triangle', 0.14, 300); }, error() { tone(now(), 170, 0.18, 'square', 0.09, 120); }, meter() { tone(now(), 980, 0.04, 'square', 0.07); }, perfect() { const t = now(); [880, 1175, 1568].forEach((f, i) => tone(t + i * 0.05, f, 0.22, 'triangle', 0.17)); },
   run() { const t = now(); [523, 659, 784].forEach((f, i) => tone(t + i * 0.08, f, 0.25, 'square', 0.07)); },
   hr() { const t = now(); [392, 392, 392, 523, 659, 784, 659, 784, 1047].forEach((f, i) => { const a = t + [0, 0.12, 0.24, 0.36, 0.52, 0.68, 0.84, 0.96, 1.1][i]; tone(a, f, i === 8 ? 0.9 : 0.16, 'square', 0.09); tone(a, f / 2, i === 8 ? 0.9 : 0.16, 'sawtooth', 0.06); }); },
-  gem() { const t = now(); [659, 784, 988, 1319].forEach((f, i) => tone(t + i * 0.06, f, 0.3, 'triangle', 0.13)); }, firework() { const t = now(); noise(t, 0.5, 'lowpass', 700, 0.6, 0.7, 120); tone(t, 90, 0.3, 'sine', 0.5, 40); }, replay() { const t = now(); noise(t, 0.4, 'bandpass', 300, 1.5, 0.35, 3500); tone(t, 200, 0.35, 'sawtooth', 0.07, 900); },
+  gem() { const t = now(); [659, 784, 988, 1319].forEach((f, i) => tone(t + i * 0.06, f, 0.3, 'triangle', 0.13)); }, firework() { const t = now(), k = 0.8 + Math.random() * 0.45; tone(t, 105 * k, 0.26, 'sine', 0.42, 46); noise(t, 0.3, 'lowpass', 620 * k, 0.6, 0.3, 140); for (let i = 0; i < 5; i++) noise(t + 0.2 + i * 0.07 + Math.random() * 0.03, 0.035, 'bandpass', 3000 * k, 1.5, 0.07); }, replay() { const t = now(); noise(t, 0.4, 'bandpass', 300, 1.5, 0.35, 3500); tone(t, 200, 0.35, 'sawtooth', 0.07, 900); },
   organ() { const t = now(); [[392, 0], [440, 0.17], [494, 0.34], [523, 0.51], [392, 0.8], [523, 0.97]].forEach(([f, d]) => { for (const m of [1, 2, 3]) tone(t + d, f * m, 0.18, 'sine', 0.09 / m, 0, 0.015); }); },
   // 特殊能力
   cast() { const t = now(); tone(t, 140, 0.5, 'sawtooth', 0.12, 900); noise(t, 0.5, 'bandpass', 300, 1.2, 0.4, 4200); for (const [i, f] of [523, 659, 784, 1047].entries()) tone(t + 0.12 + i * 0.05, f, 0.5, 'triangle', 0.12); tone(t + 0.14, 70, 0.5, 'sine', 0.8, 32); noise(t + 0.14, 0.45, 'lowpass', 900, 0.7, 0.8, 90); },
@@ -36,45 +44,68 @@ const S = {
 // 換局應援曲：鼓、拍手、貝斯與主旋律，13 拍組一段
 let song = null;
 S.cheer = () => {
-  stopSong(); const g = ac.createGain(); g.gain.value = 0.85; g.connect(mus); song = g; const t0 = now() + 0.05, b = 60 / 132, keep = master; master = g;
+  stopSong(); const g = ac.createGain(); g.gain.value = 0.85; g.connect(mus); song = g; const t0 = now() + 0.05, b = 60 / 132, keep = dst; dst = g;
   try {
     const lead = [[0, 523], [0.5, 523], [1, 659], [1.5, 784], [2.5, 659], [3, 784], [4, 880], [4.5, 784], [5, 659], [6, 523], [6.5, 587], [7, 659], [8, 698], [8.5, 698], [9, 880], [9.5, 1047], [10.5, 880], [11, 784], [12, 988], [12.5, 880], [13, 784], [14, 1047]], bass = [131, 131, 175, 196];
     for (const [k, f] of lead) { tone(t0 + k * b, f, k === 14 ? 0.7 : b * 0.46, 'square', 0.055, 0, 0.008); tone(t0 + k * b, f * 1.5, b * 0.3, 'triangle', 0.035, 0, 0.008); }
     for (let i = 0; i < 16; i++) { const t = t0 + i * b; tone(t, bass[Math.floor(i / 4)], b * 0.8, 'triangle', 0.16, 0, 0.01); if (i % 2 === 0) tone(t, 150, 0.14, 'sine', 0.6, 45); else { noise(t, 0.1, 'bandpass', 1700, 0.9, 0.5); noise(t + 0.012, 0.09, 'bandpass', 1300, 0.9, 0.35); } noise(t + b / 2, 0.04, 'highpass', 6000, 0.7, 0.16); }
-  } finally { master = keep; }
+  } finally { dst = keep; }
 };
 // 終結者登場：重低音心跳、失真和弦與急促鼓點
 S.closer = () => {
-  stopSong(); const g = ac.createGain(); g.gain.value = 0.9; g.connect(mus); song = g; const t0 = now() + 0.05, b = 60 / 124, keep = master; master = g;
+  stopSong(); const g = ac.createGain(); g.gain.value = 0.9; g.connect(mus); song = g; const t0 = now() + 0.05, b = 60 / 124, keep = dst; dst = g;
   try {
     for (let i = 0; i < 3; i++) { tone(t0 + i * 0.85, 62, 0.4, 'sine', 0.95, 34); tone(t0 + i * 0.85 + 0.2, 56, 0.35, 'sine', 0.7, 32); } noise(t0 + 1.2, 1.5, 'bandpass', 300, 1.2, 0.5, 4200);
     const s0 = t0 + 2.7, riff = [82.4, 82.4, 98, 82.4, 110, 98, 82.4, 73.4]; for (let i = 0; i < 14; i++) { const t = s0 + i * b; tone(t, 150, 0.16, 'sine', 0.75, 42); if (i % 2) noise(t, 0.14, 'bandpass', 1900, 0.8, 0.6); for (let k = 0; k < 2; k++) { const f = riff[(i * 2 + k) % 8]; for (const q of [1, 1.5, 2]) tone(t + k * b / 2, f * q, b * 0.44, 'sawtooth', 0.075, 0, 0.006); } for (let k = 0; k < 4; k++) noise(t + k * b / 4, 0.03, 'highpass', 7000, 0.7, 0.12); if (i >= 8) tone(t, [329.6, 392, 440, 493.9, 440, 659.3][i - 8], b * 0.95, 'square', 0.07, 0, 0.01); }
     tone(s0 + 14 * b, 82.4, 0.9, 'sawtooth', 0.16); tone(s0 + 14 * b, 55, 0.9, 'sine', 0.9, 30); noise(s0 + 14 * b, 0.9, 'lowpass', 3000, 0.7, 0.6, 200);
-  } finally { master = keep; }
+  } finally { dst = keep; }
 };
 S.whistle = () => { const t = now(); for (const d of [0, 0.22]) { tone(t + d, 2350, 0.16, 'square', 0.05); tone(t + d, 2420, 0.16, 'square', 0.05); } };
-// 應援曲與主題曲：樂曲在 music.js，這裡負責排程與淡入淡出
-let ant = null, amb = null, band = null, themeOn = false, thm = null, pre = null;
-const start = (vol, s, len, step) => { const g = ac.createGain(); g.gain.setValueAtTime(0, now()); g.gain.linearRampToValueAtTime(vol, now() + 0.35); g.connect(mus); return { g, B: makeBand(ac, g, noiseBuf), n: 0, t: now() + 0.2, s, len, step }; };
-const stop = q => { if (!q) return; q.g.gain.cancelScheduledValues(now()); q.g.gain.setTargetAtTime(0, now(), 0.09); setTimeout(() => q.g.disconnect(), 700); };
-const run = q => { if (q.t < now() - 0.3) q.t = now() + 0.05; while (q.t < now() + 0.2) { q.step(q.B, q.n % q.len, q.t); q.t += q.s.dt; q.n++; } };
-const song4 = (p, v) => { const s = compose(p); return { ...start(v, s, songLen(s), (B, n, t) => songStep(B, s, n, t)), id: p.id }; };
-function stopBand() { stop(band); band = null; }
-function stopSong() { if (!song) return; const s = song; song = null; s.gain.setTargetAtTime(0, now(), 0.08); setTimeout(() => s.disconnect(), 600); }
+// ---------- 音效排程 ----------
+// b 軌道、g 音量、len 佔用秒數、p 重要性、gap 同一種聲音的最短間隔、q 對齊拍點（1＝八分音符、2＝十六分音符）、duck 播放時音樂剩幾成
+const MIX = {
+  hit: { p: 3, duck: 0.7, len: 0.25 }, tip: {}, whoosh: { g: 0.7, gap: 0.12 }, mitt: {}, glove: {}, bounce: { gap: 0.09 }, tick: { g: 0.7 }, warp: { g: 0.7 }, gum: { g: 0.8 }, replay: { g: 0.7 }, rewind: { g: 0.8, duck: 0.4, len: 1.1 }, whistle: {},
+  wall: { b: 'heavy', p: 2, len: 0.25, g: 1.2 }, splat: { b: 'heavy', p: 2, len: 0.3 }, sonic: { b: 'heavy', p: 3, len: 0.45, duck: 0.55 }, quake: { b: 'heavy', p: 4, len: 0.6, duck: 0.5 }, boom: { b: 'heavy', p: 3, len: 0.55, duck: 0.55 }, cast: { b: 'heavy', p: 4, len: 0.42, g: 1.15, duck: 0.45 }, firework: { b: 'heavy', p: 1, len: 0.4, gap: 0.62, g: 0.8 },
+  hr: { b: 'sting', p: 5, len: 2, q: 1, duck: 0.3 }, organ: { b: 'sting', p: 2, len: 1.15, q: 1, duck: 0.4 }, gem: { b: 'sting', p: 3, len: 0.45, q: 2, duck: 0.6 }, spell: { b: 'sting', p: 3, len: 0.8, q: 2, duck: 0.6, g: 0.8 }, run: { b: 'sting', p: 2, len: 0.4, q: 2, duck: 0.65 }, perfect: { b: 'sting', p: 2, len: 0.25, q: 2, duck: 0.75 }, out: { b: 'sting', p: 1, len: 0.3 }, strike: { b: 'sting', p: 1, len: 0.28 }, ball: { b: 'sting', p: 0, len: 0.14 },
+  ui: { b: 'ui' }, move: { b: 'ui' }, confirm: { b: 'ui' }, back: { b: 'ui' }, error: { b: 'ui' }, meter: { b: 'ui' }, cheer: { p: 4, len: 7.6, song: 1 }, closer: { p: 4, len: 10.4, song: 1 },
+};
+const lane = {}, last = {}; let duckEnd = 0;
+const fade = (g, t, k = 0.03, v = 0) => { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(v, t, k); };
+// 音樂讓開一下再回來；連續幾個大聲音只壓一次，不會忽大忽小
+function duck(t, len, v) { const e = Math.max(duckEnd, t + len); duckG.gain.cancelScheduledValues(t); duckG.gain.setTargetAtTime(v, t, 0.02); duckG.gain.setTargetAtTime(1, e, 0.28); duckEnd = e; }
+function cue(name, a, wait = 0) {
+  const M = MIX[name] || {}, b = M.b || 'foley', beat = band || thm || pre || ant; let t = ac.currentTime + wait, g = M.g ?? 1; tr = 1;
+  if (M.gap && t - (last[name] ?? -9) < M.gap) return; if (b === 'sting' && lane.song && t < lane.song.end && (M.p || 0) < 5) return; // 應援曲正在演奏，不插進別的旋律
+  if (M.q && beat && beat.g) { const d = beat.s.dt / M.q; t = beat.t - Math.floor((beat.t - t) / d) * d; tr = 2 ** (((((beat.s.pc ?? 0) + 6) % 12) - 6) / 12); }
+  if (b === 'heavy' || b === 'sting') { const L = lane[b]; if (L && t < L.end) { if (b === 'sting' ? M.p < L.p : M.p <= L.p && t - L.t < 0.14) return; if (b === 'sting' || M.p > L.p) fade(L.g, t, 0.04, b === 'sting' ? 0 : 0.35); else g *= 0.5; } }
+  last[name] = t; const n = gain(g, bus[b]), keep = dst; if (b === 'heavy' || b === 'sting') lane[b] = { t, end: t + M.len, p: M.p || 0, g: n }; if (M.song) lane.song = { end: t + M.len }; if (M.duck) duck(t, M.len, M.duck);
+  dst = n; at = t; try { S[name](a); } finally { dst = keep; at = 0; tr = 1; }
+}
+// ---------- 樂曲排程：主題曲、應援曲、典禮共用 ----------
+let ant = null, amb = null, band = null, themeOn = false, thm = null, pre = null, held = null;
+const start = (vol, s, len, step, t = 0, n = 0) => { const T = Math.max(t, ac.currentTime + 0.12), g = ac.createGain(); g.gain.setValueAtTime(0, ac.currentTime); g.gain.setValueAtTime(vol, Math.max(ac.currentTime, T - 0.01)); g.connect(mus); return { g, B: makeBand(ac, g, noiseBuf, s.dt), n, t: T, s, len, step }; };
+const stop = (q, t = 0) => { if (!q) return; const T = Math.max(t, ac.currentTime); fade(q.g, T, t ? 0.02 : 0.07); setTimeout(() => q.g.disconnect(), (T - ac.currentTime) * 1000 + 700); };
+// 提早排好 0.3 秒；畫面卡頓時跳過錯過的拍子、維持原本的節拍，不會把漏掉的音一次全倒出來
+const run = q => { const n = ac.currentTime; if (q.t < n + 0.005) { const k = Math.ceil((n + 0.02 - q.t) / q.s.dt); q.n += k; q.t += k * q.s.dt; } while (q.t < n + 0.3) { q.step(q.B, q.n % q.len, q.t); q.t += q.s.dt; q.n++; } };
+const song4 = (p, v, t = 0, n = 0) => { const s = compose(p); return { ...start(v, s, songLen(s), (B, k, x) => songStep(B, s, k, x), t, n), id: p.id }; };
+// 下一個整拍的時間：換歌時舊的停在拍上、新的從同一拍接上
+const nextBeat = q => { let n = q.n, t = q.t; while (t - q.s.dt > ac.currentTime + 0.08) { t -= q.s.dt; n--; } while (n % 2) { t += q.s.dt; n++; } return t; };
+function stopBand() { if (band) held = { key: band.key, n: Math.ceil(band.n / 16) * 16 }; stop(band); band = null; }
+function stopSong() { lane.song = null; if (!song) return; const s = song; song = null; fade(s, ac.currentTime, 0.08); setTimeout(() => s.disconnect(), 600); }
 let lvl = 0;
 const SILENT = typeof location !== 'undefined' && /[?&]mute\b/.test(location.search); // 測試用：網址加 ?mute 就完全不出聲
 export const audio = {
   // 打席應援曲；key 變了就換一首
-  ouen(key, p) { if (!ac || ac.state !== 'running') { if (!key) band = null; return; } if (!key || !p) return stopBand(); if (band?.key !== key) { stopBand(); band = song4(p, 0.42); band.key = key; } run(band); },
+  ouen(key, p) { if (!ac || ac.state !== 'running') { if (!key) band = null; return; } if (!key || !p) return stopBand(); if (band?.key !== key) { const t = band ? nextBeat(band) : 0; stop(band, t); band = song4(p, 0.42, t, held?.key === key ? held.n % 80 : 0); band.key = key; } run(band); }, // 同一位打者會從剛才的段落接著唱
   // 典禮奏樂；傳 null 就停
   anthem(id) { stop(ant); ant = null; if (!id || SILENT || !ac) return; const A = anthemOf(id); ant = start(0.62, A, 1e9, (B, n, t) => anthemStep(B, A, n, t)); },
   // 雨聲與風聲
-  ambient(kind, v = 0) { if (amb) { const a = amb; amb = null; a.g.gain.setTargetAtTime(0, now(), 0.3); setTimeout(() => { a.s.stop(); a.g.disconnect(); }, 1500); } if (!ac || !['rain', 'gale'].includes(kind)) return; const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noiseBuf; s.loop = true; f.type = kind === 'rain' ? 'highpass' : 'bandpass'; f.frequency.value = kind === 'rain' ? 1500 : 330; f.Q.value = 0.5; g.gain.setValueAtTime(0, now()); g.gain.linearRampToValueAtTime(kind === 'rain' ? 0.05 : 0.1 + v * 0.004, now() + 1.2); if (kind === 'gale') { const o = ac.createOscillator(), k = ac.createGain(); o.frequency.value = 0.17; k.gain.value = 0.05; o.connect(k).connect(g.gain); o.start(); } s.connect(f).connect(g).connect(master); s.start(); amb = { s, g }; },
+  ambient(kind, v = 0) { if (amb) { const a = amb; amb = null; a.g.gain.setTargetAtTime(0, ac.currentTime, 0.3); setTimeout(() => { a.s.stop(); a.g.disconnect(); }, 1500); } if (!ac || !['rain', 'gale'].includes(kind)) return; const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noiseBuf; s.loop = true; f.type = kind === 'rain' ? 'highpass' : 'bandpass'; f.frequency.value = kind === 'rain' ? 1500 : 330; f.Q.value = 0.5; g.gain.setValueAtTime(0, now()); g.gain.linearRampToValueAtTime(kind === 'rain' ? 0.05 : 0.1 + v * 0.004, now() + 1.2); if (kind === 'gale') { const o = ac.createOscillator(), k = ac.createGain(); o.frequency.value = 0.17; k.gain.value = 0.05; o.connect(k).connect(g.gain); o.start(); } s.connect(f).connect(g).connect(sum); s.start(); amb = { s, g }; },
   theme(on) { themeOn = on; if (!on && thm) { stop(thm); thm = null; } if (!on && pre) { stop(pre); pre = null; } },
   // 名鑑試聽：再按一次停止，播完一遍自動停
   preview(p) { if (SILENT || !ac) return false; const same = pre?.id === p?.id; stop(pre); pre = null; if (!p || same) return false; pre = song4(p, 0.6); return true; }, get previewing() { return pre?.id || null; }, songStyle: p => { const s = compose(p); return `${STYLE[s.style]}　每分鐘 ${s.bpm} 拍`; },
   stopSong,
-  unlock() { if (SILENT) return; init(); if (ac.state === 'suspended') ac.resume(); }, play(n, a) { if (!ac || ac.state !== 'running' || !S[n]) return; try { S[n](a); } catch { /* 音效失敗不影響遊戲 */ } },
-  setMusic(v) { mvol = v; if (mus) mus.gain.value = v / 0.8; }, setVolume(v) { vol = v; if (master) master.gain.value = v; }, get volume() { return vol; }, cheer(x) { lvl = Math.max(lvl, x); },
-  update(dt, base) { if (!ac) return; if (ac.state === 'running') { if (ant) run(ant); if (pre) { run(pre); if (pre.n >= pre.len + 1) { stop(pre); pre = null; } } if (themeOn && !thm) thm = start(0.36, THEME, THEME.len, themeStep); if (thm) { thm.g.gain.setTargetAtTime(pre ? 0.0001 : 0.36, now() + 0.4, 0.15); run(thm); } } lvl *= Math.exp(-0.55 * dt); crowdG.gain.setTargetAtTime(base + lvl * 0.42, now(), 0.12); crowdF.frequency.setTargetAtTime(480 + lvl * 700, now(), 0.15); }, mute(on) { if (ac) on ? ac.suspend() : ac.resume(); },
+  unlock() { if (SILENT) return; init(); if (ac.state === 'suspended') ac.resume(); }, play(n, a, wait) { if (!ac || ac.state !== 'running' || !S[n]) return; try { cue(n, a, wait); } catch { /* 音效失敗不影響遊戲 */ } },
+  setMusic(v) { mvol = v; if (mus) mus.gain.value = v / 0.8; }, setVolume(v) { vol = v; if (master) master.gain.value = v; }, get volume() { return vol; }, cheer(x) { lvl = Math.max(lvl, Math.min(1, x)); },
+  update(dt, base) { if (!ac) return; if (ac.state === 'running') { if (ant) run(ant); if (pre) { run(pre); if (pre.n >= pre.len + 1) { stop(pre); pre = null; } } if (themeOn && !thm) thm = start(0.36, THEME, THEME.len, themeStep); if (thm) { if (thm.off !== !!pre) { thm.off = !!pre; thm.g.gain.setTargetAtTime(pre ? 0.0001 : 0.36, now() + (pre ? 0 : 0.2), 0.12); }; run(thm); } } lvl *= Math.exp(-0.55 * dt); crowdG.gain.setTargetAtTime(base * 1.5 + lvl * 0.34, now(), lvl > 0.6 ? 0.16 : 0.1); crowdF.forEach((f, i) => f.frequency.setTargetAtTime([460, 840, 1420][i] * (1 + lvl * 0.3), now(), 0.2)); }, mute(on) { if (ac) on ? ac.suspend() : ac.resume(); },
 };

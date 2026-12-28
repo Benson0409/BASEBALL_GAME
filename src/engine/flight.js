@@ -1,14 +1,14 @@
-import { fenceDist, FENCE_H, angOf, isFair, standOff, standY, NET } from './field.js';
+import { fenceDist, fenceH, fenceNormal, airDrag, angOf, isFair, standOff, standY, NET } from './field.js';
 export const HZ = 60, DT = 1 / HZ;
 // 空氣阻力刻意調低、重力略加重：球到後段仍有速度，距離與真實相近但飛得更俐落
-const G = 11.6, KD = 0.0031, KL = 0.0011;
+const G = 11.6, DRAG = 0.0031, KL = 0.0011;
 
 // 自由球軌跡預先算好；守備 AI 與畫面都讀同一份
 export function flyPath(p0, v0, { spin = 0, sec = 11, batted = false, env = null } = {}) {
   let { x, y, z } = p0, [vx, vy, vz] = v0;
   const pts = [], n = Math.round(sec * HZ);
   const r = { pts, bounce: -1, wall: -1, hr: -1, grd: false, rest: n, stand: -1, fair: null, foulAt: -1, dist: 0, land: null, apex: y, spd: [] };
-  let rolling = false, bounces = 0; const wx = env ? env.x * 0.55 : 0, wz = env ? env.z * 0.55 : 0, RF = env?.roll || 1, KP = env?.keep || 1, GR = G * (env?.g || 1);
+  let rolling = false, bounces = 0; const wx = env ? env.x * 0.55 : 0, wz = env ? env.z * 0.55 : 0, RF = env?.roll || 1, KP = env?.keep || 1, GR = G * (env?.g || 1), KD = DRAG * (batted ? airDrag() : 1);
   for (let i = 0; i <= n; i++) {
     pts.push(x, y, z); const sp = Math.hypot(vx, vy, vz); r.spd.push(sp); if (y > r.apex) r.apex = y;
     if (r.hr >= 0 && y < 0.1) { r.rest = i; break; }
@@ -43,8 +43,8 @@ export function flyPath(p0, v0, { spin = 0, sec = 11, batted = false, env = null
     if (r.hr < 0 && z < 0 && (Math.abs(x) <= -z * 1.02 || r.fair)) { // 界內球滾進界外角落時同樣有牆
       const f = fenceDist(angOf(x, z));
       if (d >= f) {
-        if (y > FENCE_H) { r.hr = i + 1; r.hrY = y; if (bounces) r.grd = true; else { r.fair = isFair(x, z) || !!r.fair; if (!r.fair) { r.hr = -1; r.foulAt = i + 1; } } }
-        else { if (r.wall < 0) r.wall = i + 1; const nx = x / d, nz = z / d, vn = vx * nx + vz * nz; if (vn > 0) { vx -= 1.4 * vn * nx; vz -= 1.4 * vn * nz; vx *= 0.7; vz *= 0.7; } x = px; z = pz; }
+        if (y > fenceH(angOf(x, z))) { r.hr = i + 1; r.hrY = y; if (bounces) r.grd = true; else { r.fair = isFair(x, z) || !!r.fair; if (!r.fair) { r.hr = -1; r.foulAt = i + 1; } } }
+        else { if (r.wall < 0) r.wall = i + 1; let { x: nx, z: nz } = fenceNormal(angOf(x, z)), vn = vx * nx + vz * nz; if (vn <= 0) { nx = x / d; nz = z / d; vn = vx * nx + vz * nz; } if (vn > 0) { vx -= 1.4 * vn * nx; vz -= 1.4 * vn * nz; vx *= 0.7; vz *= 0.7; } x = px; z = pz; }
       }
     } else if (r.hr < 0 && z < -5 && (Math.abs(x) - -z) > 16) { vx *= 0.9; vz *= 0.9; } // 界外看台
   }

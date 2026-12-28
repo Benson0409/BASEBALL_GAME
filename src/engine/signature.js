@@ -30,7 +30,9 @@ const special = (pl, t, k) => { const u = (hash(pl.id + 'dom' + t) >>> 5) % 1000
 const choose = (W, u) => { const L = Object.entries(W); let r = u * L.reduce((s, [, w]) => s + w, 0); for (const [id, w] of L) if ((r -= w) <= 0) return id; return L.at(-1)[0]; };
 const TB = new Map(), used = new Set();
 const make = (pl, t, kind, q) => {
-  const h = hash(pl.id + t), id = choose(WEIGHT[special(pl, t, kind)](pl), ((h >>> 3) % 9973) / 9973), N = PRE.length, F = FORM[id]; let n = (h >>> 9) % (N * 3), k = 0; while (used.has(id + n) && k++ < N * 3) n = (n + 47) % (N * 3); used.add(id + n);
+  const h = hash(pl.id + t), W = { ...WEIGHT[special(pl, t, kind)](pl) }, N = PRE.length; let id, n, k;
+  for (;;) { id = choose(W, ((h >>> 3) % 9973) / 9973); n = (h >>> 9) % (N * 3); k = 0; while (used.has(id + n) && k++ < N * 3) n = (n + 47) % (N * 3); if (k <= N * 3 || Object.keys(W).length < 2) break; delete W[id]; } // 這一招的名字都用完了就換一招
+  used.add(id + n); const F = FORM[id];
   const [pre, hue] = PRE[n % N], S = SKILLS[id], pw = Math.round(Math.max(0.9, Math.min(1.5, 0.9 + ((q - 58) / 34) * 0.6)) * 100) / 100, h2 = (hue + (h % 13) - 6 + 360) % 360;
   return { ...S, id, sig: true, pid: pl.id, zh: pre + F[Math.floor(n / N)], pw, lv: Math.min(5, 1 + Math.floor(((pw - 0.9) / 0.6) * 5)), cd: Math.round(S.cd * (1.15 - 0.25 * pw)), c: hsl(h2, 0.9, 0.62), c2: hsl((h2 + 338) % 360, 0.65, 0.2) };
 };

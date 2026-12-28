@@ -1,6 +1,6 @@
 # 棒球大亂鬥 BASEBALL_GAME
 
-卡通風格的 3D 棒球遊戲，收錄中職、日職、美職 48 隊、1,364 名球員。可以和電腦對戰、自組全明星隊、下達攻守戰術，安打與美技會重播。另有「特殊能力大亂鬥」：45 招不講理的大招，可以展開領域把整座球場變成火鍋、深海或外太空，還有會放長效魔法的魔法系球員；每位球員都有自己的專屬技能，能力越高越強。八座球場有晴雨雪風，比賽前有主播台與升旗典禮，接近的判決可以看慢動作重播。
+卡通風格的 3D 棒球遊戲，收錄中職、日職、美職 48 支一軍球隊，加上中職二軍、日職二軍、美職 3A 與 6 支明星隊，共 2,765 名球員，在 16 座外野形狀不同的球場比賽。可以和電腦對戰、自組全明星隊、下達攻守戰術，安打與美技會重播。另有「特殊能力大亂鬥」：45 招不講理的大招，可以展開領域把整座球場變成火鍋、深海或外太空，還有會放長效魔法的魔法系球員；每位球員都有自己的專屬技能，能力越高越強。八座球場有晴雨雪風，比賽前有主播台與升旗典禮，接近的判決可以看慢動作重播。
 
 ![打擊畫面](docs/img/打擊.jpg)
 
@@ -29,7 +29,7 @@
 | `npm run dev` | 開發伺服器，http://localhost:5317 |
 | `npm run build` | 打包成單一檔案 `dist/index.html` |
 | `npm run release` | 打包並產生下載網站 `release/`、桌面版要包的 `app/game/` |
-| `npm test` | 執行 11 組回歸測試 |
+| `npm test` | 執行 12 組回歸測試 |
 | `npm run sim -- 40 1 9` | 電腦自動對戰 40 場並統計（場數、亂數種子、局數）；後面加 `pro skills` 就用特殊能力規則 |
 
 ## 結構
@@ -41,8 +41,9 @@
 - `src/pregame.js`：賽前轉播、升旗典禮、兩隊對戰
 - `src/render/`：球場、角色、特效、場間演出
 - `src/ui/`：比賽介面與選單
-- `src/audio.js`、`music.js`：音效、主題曲、1,364 首應援曲與典禮奏樂，全部由程式即時合成
-- `src/data/teams.json`：球隊與球員資料，由 `node scripts/build-data.mjs` 從 `data/raw/` 重建；`node scripts/fetch-data.mjs mlb`（或 `npb`、`cpbl`）重新收集真實數據
+- `src/audio.js`、`music.js`：音效、主題曲、每位球員的應援曲與典禮奏樂，全部由程式即時合成
+- `src/data/teams.json`：球隊與球員資料，由 `node scripts/build-data.mjs` 從 `data/raw/` 重建；`node scripts/fetch-data.mjs mlb`（或 `npb`、`cpbl`）重新收集真實數據。二軍、3A 與明星賽名單由 `node scripts/build-minor.mjs` 整理；公開資料沒有二軍與 3A 的球種和球速，這兩項是依成績估算
+- `src/engine/field.js`、`src/render/parks.js`：各球場的外野距離、牆高與造景，名稱皆為自創
 - `src/data/looks.json`：球員的身高、體重、膚色、鬍子與髮型，角色依此長得不一樣。中職目前只有身高體重是真實資料
 - `src/assets/`、`art/blender/`：技能的 3D 模型與特效圖，以及在 Blender 產生它們的程式
 - `src/touch.js`：手機觸控；`src/ui/picker.js`：下拉選單

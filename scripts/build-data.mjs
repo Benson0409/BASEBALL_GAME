@@ -9,7 +9,8 @@ const sd = a => { const m = mean(a); return Math.sqrt(mean(a.map(x => (x - m) **
 const shrink = (v, n, k, m) => (v == null || Number.isNaN(v) ? m : (v * n + m * k) / (n + k));
 const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return ((h >>> 0) % 1000) / 1000; };
 // 聯盟強度：同樣的標準差位置，在不同聯盟對應不同基準
-const LV = { MLB: { b: 70, s: 10 }, NPB: { b: 68, s: 10 }, CPBL: { b: 63, s: 10.5 } };
+const LV = { MLB: { b: 70, s: 10 }, NPB: { b: 68, s: 10 }, CPBL: { b: 63, s: 10.5 }, AAA: { b: 61, s: 9 }, NPB2: { b: 57, s: 9 }, CPBL2: { b: 53, s: 9.5 } };
+const BASE = { AAA: 'MLB', NPB2: 'NPB', CPBL2: 'CPBL' }, TIER = { AAA: '3A ', NPB2: '二軍 ', CPBL2: '二軍 ' }; // 二軍與 3A：成績只跟同一層級比較
 const POSF = { C: [58, 74], SS: [76, 74], '2B': [72, 60], '3B': [68, 74], CF: [76, 68], LF: [62, 60], RF: [66, 74], '1B': [62, 52], DH: [42, 48] };
 const SPDP = { C: 42, SS: 68, '2B': 66, '3B': 54, CF: 76, LF: 62, RF: 62, '1B': 42, DH: 42 };
 
@@ -29,7 +30,7 @@ const zOf = (list, f) => { const v = list.map(f).filter(x => x != null && Number
 // 日職個人守備（規定出賽）：守備率＋每場助殺／刺殺，換算成同守位的標準差
 const npbFld = (() => { const by = {}, out = new Map(); for (const [pos, , nm0, pct, g, po, a] of REAL.npb.fld || []) (by[pos] ||= []).push({ n: nk(nm0.replace(/\(.*/, '')), pct: +pct, r: (pos === '外野手' || pos === '捕手' ? +po : +a) / +g }); for (const L of Object.values(by)) { const a = zOf(L, x => x.pct), b = zOf(L, x => x.r); for (const x of L) out.set(x.n, 0.55 * a(x.pct) + 0.6 * b(x.r) + 0.4); } return out; })();
 function attach(league, t) {
-  const R = REAL[league.toLowerCase()];
+  if (BASE[league]) { for (const b of t.batters) b.x = {}; for (const p of t.pitchers) p.x = null; return; } const R = REAL[league.toLowerCase()];
   for (const b of t.batters) { b.x = (league === 'MLB' ? R.bat[b.id.slice(1)] : league === 'NPB' ? R.bat[b.rk || `${t.id}/${b.name}`] : R.bat[nk(b.name)]) || {}; if (league === 'NPB') b.x.fz = npbFld.get(nk(b.name)); }
   for (const p of t.pitchers) p.x = (league === 'MLB' ? R.pit[p.id.replace(/\D/g, '')] : league === 'NPB' ? R.pit[p.rk || `${t.id}/${p.name}`] : R.pit[nk(p.name)]) || null;
 }
@@ -68,13 +69,13 @@ function buildLeague(league, teams) {
       const arm = b.x.arm ? clamp(66 + (b.x.arm - 84) * 2.5) : clamp(POSF[pos][1] + adj + (hash(b.name + 'a') - 0.5) * 14), hz = zones(b.x.z, b.bats || 'R', n); // 實測傳球球速
       const prem = { C: 5, SS: 4, CF: 3, '2B': 2, '3B': 1 }[pos] || 0;
       const ovr = clamp(0.34 * con + 0.3 * pow + 0.14 * eye + 0.08 * spd + 0.14 * fld + prem + 2);
-      const stat = b.stat ? b.stat : n ? `${b.avg != null ? b.avg.toFixed(3).replace(/^0/, '') : '-'} ${b.hr ?? 0}轟 ${b.rbi ?? 0}打點` : '本季無一軍成績';
+      const stat = b.stat ? b.stat : n ? `${TIER[league] || ''}${b.avg != null ? b.avg.toFixed(3).replace(/^0/, '') : '-'} ${b.hr ?? 0}轟 ${b.rbi ?? 0}打點` : '本季無一軍成績';
       return { id: b.id || id('b' + i), name: nm(b.name), en: b.en, num: b.num ?? 0, pos, alt: b.alt || [], bats: b.bats || 'R', throws: b.throws || 'R', ovr, r: { con, pow, eye, spd, fld, arm }, stat, pa: n, ...(hz ? { hz } : {}), ...(b.x.max && n >= 40 ? { ev: [Math.round(b.x.ev * (league === 'MLB' ? 1.609 : 1)), Math.round(b.x.max * (league === 'MLB' ? 1.609 : 1))] } : {}) };
     });
     const pitchers = t.pitchers.map((p, i) => {
       const n = p.ip || 0, zz = k => z(p, k, fP, nP, n, 25), h = hash(p.name);
       const velo = Math.round((league === 'CPBL' && p.x?.fastball?.max) || p.veloMax || (league === 'CPBL' ? 146 : 150) + h * 5);
-      const stf = clamp(L.b + L.s * (0.8 * zz('k') - 0.25 * zz('era')) + (velo - (league === 'CPBL' ? 149 : 154)) * 0.5);
+      const stf = clamp(L.b + L.s * (0.8 * zz('k') - 0.25 * zz('era')) + (velo - ({ CPBL: 149, CPBL2: 146, NPB2: 151 }[league] || 154)) * 0.5);
       const ctl = clamp(L.b + L.s * (-0.9 * zz('bb') - 0.25 * zz('whip')));
       const sta = p.role === 'SP' ? clamp(72 + Math.min(18, n / 11) + (h - 0.5) * 6) : clamp(34 + h * 14);
       const run = clamp(L.b - L.s * 0.9 * zz('era'));
@@ -82,7 +83,7 @@ function buildLeague(league, teams) {
       const list = arsenal(league, p), tot = list.reduce((a, q) => a + (q.n || 0), 0) || 1;
       // 球質：投手整體三振力為底，再依每種球的實測揮空率與被打成績拉開差距
       const pitches = list.map((x, j) => { const w = zW[x.t], k = x.n ? x.n / (x.n + (league === 'MLB' ? 120 : 35)) : 0, adj = w && k ? -0.5 + k * (9 * (w[0](x.wh) || 0) + 4 * (w[1](x.rv ?? -x.ba) || 0)) + Math.min(6, (x.n / tot) * 10) - 3 : 6 - j * 4 + (hash(p.name + x.t) - 0.5) * 10; return { t: x.t, v: x.v, q: clamp(stf + adj) }; });
-      const stat = p.stat ? p.stat : n ? `防禦率 ${p.era != null ? p.era.toFixed(2) : '-'} ${Math.floor(n)}局 ${p.so ?? '-'}K${p.sv ? ` ${p.sv}救援` : ''}` : '本季無一軍成績';
+      const stat = p.stat ? p.stat : n ? `${TIER[league] || ''}防禦率 ${p.era != null ? p.era.toFixed(2) : '-'} ${Math.floor(n)}局 ${p.so ?? '-'}K${p.sv ? ` ${p.sv}救援` : ''}` : '本季無一軍成績';
       return { id: p.id || id('p' + i), name: nm(p.name), en: p.en, num: p.num ?? 0, pos: 'P', alt: [], bats: p.bats || 'R', throws: p.throws || 'R', ovr, r: { con: 22, pow: 22, eye: 25, spd: 45, fld: clamp(L.b - 6 + h * 12), arm: 72 }, stat, p: { role: p.role, velo, ctl, stf, sta, pitches } };
     });
     return { id: t.id, league, name: t.name, short: t.short, abbr: t.abbr, colors: t.colors, players: [...batters, ...pitchers] };
@@ -137,17 +138,19 @@ function mlb() {
   return [...teams.values()];
 }
 // 每隊保留：每守位至少一人、總共 14 野手；6 先發 7 牛棚
+const STARN = new Set(J('data/raw/allstar.json').teams.flatMap(t => t.names).map(nk));
 function trim(t) {
+  const star = /2-/.test(t.id) ? p => STARN.has(nk(p.name)) : () => false; // 二軍裡參加過明星賽的人一定留著
   t.batters.sort((a, b) => b.pa - a.pa);
   const keep = new Set();
   for (const pos of ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF']) { const c = t.batters.find(b => b.pos === pos && !keep.has(b)) || t.batters.find(b => b.alt?.includes(pos) && !keep.has(b)); if (c) keep.add(c); }
   const c2 = t.batters.filter(b => b.pos === 'C')[1]; if (c2) keep.add(c2);
-  for (const b of t.batters) if (keep.size < 15) keep.add(b);
+  for (const b of t.batters) if (keep.size < 15 || star(b)) keep.add(b);
   t.batters = [...keep].sort((a, b) => b.pa - a.pa);
   t.pitchers.sort((a, b) => b.ip - a.ip);
-  const sp = [...new Set([...t.pitchers.filter(p => p.role === 'SP').slice(0, 6), ...t.pitchers.filter(p => p.two)])], rest = t.pitchers.filter(p => p.role !== 'SP' && !p.two);
+  const sp = [...new Set([...t.pitchers.filter(p => p.role === 'SP').slice(0, 6), ...t.pitchers.filter(p => p.two || (star(p) && p.role === 'SP'))])], rest = t.pitchers.filter(p => p.role !== 'SP' && !p.two);
   const cl = rest.filter(p => p.role === 'CL').sort((a, b) => b.sv - a.sv).slice(0, 1);
-  t.pitchers = [...sp, ...rest.filter(p => !cl.includes(p)).slice(0, 7), ...cl];
+  t.pitchers = [...sp, ...rest.filter(p => !cl.includes(p)).filter((p, i) => i < 7 || star(p)), ...cl];
 }
 
 const out = [];
@@ -155,9 +158,12 @@ for (const [lg, f] of [['CPBL', 'data/raw/cpbl.json'], ['NPB', 'data/raw/npb.jso
 // 原始檔很大不進版控；整理後的 data/raw/mlb.json 才是建置來源
 if (fs.existsSync('scratch/mlb/hit.json')) fs.writeFileSync('data/raw/mlb.json', JSON.stringify({ season: 2026, teams: mlb() }));
 out.push(...buildLeague('MLB', J('data/raw/mlb.json').teams));
+for (const [lg, f] of [['CPBL2', 'cpbl2'], ['NPB2', 'npb2'], ['AAA', 'aaa']]) { const t = J(`data/raw/${f}.json`).teams; t.forEach(trim); out.push(...buildLeague(lg, t)); }
+// 明星隊只記球員編號，載入時再指到同一位球員
+const stars = J('data/raw/allstar.json').teams.map(({ names, of, ...t }) => { const P = [of, of + '2', 'MLB'].filter((l, i, a) => a.indexOf(l) === i).flatMap(l => out.filter(q => q.league === l)).flatMap(q => q.players), miss = [], refs = []; for (const who of names) { const L = P.filter(p => (/^m\d/.test(who) ? p.id.replace(/p$/, '') === who : nk(p.name.replace(/^[A-Z][.．]/, '')) === nk(who))); if (L.length) refs.push(...L.filter(p => L[0].id.replace(/p$/, '') === p.id.replace(/p$/, '')).map(p => p.id)); else miss.push(who); } console.log(t.name, refs.length, '人，不在名單：', miss.join(' ')); return { ...t, league: 'STAR', refs: [...new Set(refs)] }; });
 fs.mkdirSync('src/data', { recursive: true });
-fs.writeFileSync('src/data/teams.json', JSON.stringify({ season: '2026', teams: out }));
-for (const lg of ['CPBL', 'NPB', 'MLB']) {
+fs.writeFileSync('src/data/teams.json', JSON.stringify({ season: '2026', teams: out, stars }));
+for (const lg of Object.keys(LV)) {
   const T = out.filter(t => t.league === lg), pl = T.flatMap(t => t.players); if (!T.length) continue;
   const top = f => pl.filter(f).sort((a, b) => b.ovr - a.ovr).slice(0, 6).map(p => `${p.name} ${p.ovr}`).join(', ');
   console.log(lg, T.length, '隊', pl.length, '人 | 打', top(p => !p.p), '| 投', top(p => p.p));
