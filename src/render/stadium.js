@@ -264,7 +264,6 @@ const MOW = {
   fan: 'float s1 = smoothstep(-.1,.1, sin(atan(g.x, 14.-g.y)*34.)), s2 = .5;',
   none: 'float s1 = .5, s2 = .5;',
 };
-const mowJS = { check: (x, z) => (Math.sin((x + z) * 0.62) > 0) + (Math.sin((x - z) * 0.62) > 0), stripe: (x) => (Math.sin(x * 0.72) > 0) + 0.5, ring: (x, z) => (Math.sin(Math.hypot(x, z) * 0.72) > 0) + 0.5, fan: (x, z) => (Math.sin(Math.atan2(x, 14 - z) * 34) > 0) + 0.5, none: () => 1 };
 function detailGround(material, kind, mow = 'check') {
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGround;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position;');
@@ -280,19 +279,6 @@ function detailGround(material, kind, mow = 'check') {
   };
   material.customProgramCacheKey = () => 'ground-' + kind + mow;
   return material;
-}
-
-// 近景立體草葉：只種在鏡頭拉近會看到的區域
-function addBlades(ctx, color, mow = 'check') {
-  const random = randomSequence(77), spots = [];
-  while (spots.length < 21000) { const x = (random() - 0.5) * 24, z = 4.7 + random() * 13; if (Math.hypot(x * 0.72, z) > 5.1 && z < 17.2) spots.push([x, z]); }
-  while (!ctx.look.soil && spots.length < 33000) { const x = (random() - 0.5) * 17, z = -8.6 - random() * 7.5; if (Math.abs(x) < -z - 5.6) spots.push([x, z]); }
-  const pos = [], shade = [], nor = [];
-  for (let i = 0; i < 4; i++) { const a = i * 1.7, r = 0.022, cx = Math.cos(a) * r * (i ? 1.3 : 0), cz = Math.sin(a) * r * (i ? 1.3 : 0), dx = Math.cos(a + 1) * 0.007, dz = Math.sin(a + 1) * 0.007, h = 0.034 + (i % 3) * 0.012; pos.push(cx - dx, 0, cz - dz, cx + dx, 0, cz + dz, cx + Math.cos(a) * 0.016, h, cz + Math.sin(a) * 0.016); shade.push(0.74, 0.76, 0.7, 0.74, 0.76, 0.7, 1.02, 1.03, 0.9); nor.push(0, 1, 0, 0, 1, 0, 0, 1, 0); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  const m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color, vertexColors: true, side: THREE.DoubleSide }), spots.length), o = new THREE.Object3D(), c = new THREE.Color();
-  spots.forEach(([x, z], i) => { o.position.set(x, 0, z); o.rotation.y = random() * 6.28; o.scale.setScalar(0.8 + random() * 0.6); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, c.setScalar((0.88 + random() * 0.2) * (0.89 + 0.115 * mowJS[mow](x, z)))); });
-  m.name = '近景草葉'; m.receiveShadow = true; ctx.group.add(m); return m;
 }
 
 function terrainUV(geometry, size, angle) {
@@ -348,7 +334,6 @@ function addField(ctx, theme, outline, angles) {
   const clayMap = makeClayTexture();
   textures.add(turfMap).add(clayMap);
   const grass = realmGround(detailGround(new THREE.MeshLambertMaterial({ color: theme.grass, map: turfMap }), 'grass', ctx.look.mow), 0);
-  ctx.blades = ctx.look.turf ? null : addBlades(ctx, theme.grass, ctx.look.mow);
   const clay = realmGround(detailGround(new THREE.MeshLambertMaterial({ color: theme.clay, map: clayMap }), 'clay'), 1);
   const track = realmGround(new THREE.MeshLambertMaterial({ color: theme.track, map: clayMap, vertexColors: true }), 1);
 
@@ -1196,7 +1181,7 @@ export function createStadium({ near: fine = true, weather = null, flag = 'us', 
   const fog = new THREE.Fog(style.fog, style.fogNear, style.fogFar);
   let disposed = false;
   return {
-    group, sun, background, fog, setScoreboard, blades: ctx.blades, flags, flag, style, indoor: !!style.indoor, petals: id === 'sakura',
+    group, sun, background, fog, setScoreboard, flags, flag, style, indoor: !!style.indoor, petals: id === 'sakura',
     update(dt, t) {
       flags.update(Number.isFinite(t) ? t : 0, weather); if (clouds && weather) { clouds.position.x = Math.sin((t || 0) * 0.004 * (1 + weather.v)) * 45; }
       const elapsed = Number.isFinite(dt) ? Math.max(0, dt) : 0;

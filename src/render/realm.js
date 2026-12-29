@@ -98,7 +98,7 @@ export class Realm {
   bind() { const s = this.v.stad; this.base = { sun: s.sun.color.clone(), sp: s.sun.intensity, hemi: this.v.hemi.color.clone(), hp: this.v.hemi.intensity, fog: s.fog.color.clone(), near: s.fog.near, far: s.fog.far }; this.far = s.group.children.filter(o => HIDE.includes(o.name)); this.r = 0; this.lit = 0; this.build(null); RU.rR.value = 0; RU.rTop.value = s.indoor ? 24 : 1e4; if (this.dome) this.dome.visible = false; }
   mood(k) {
     if (Math.abs(k - this.lit) < 1e-4 && k === this.lit) return; this.lit = k; const s = this.v.stad, b = this.base, M = MOOD[this.id] || MOOD.lava, c = this.col; s.sun.color.copy(b.sun).lerp(c.set(M[1]), k); s.sun.intensity = b.sp * (1 + (M[2] - 1) * k); this.v.hemi.color.copy(b.hemi).lerp(c.set(M[3]), k); this.v.hemi.intensity = b.hp * (1 + (M[4] * 1.15 - 1) * k); s.fog.color.copy(b.fog).lerp(c.set(M[0]), k); s.fog.near = b.near + (120 - b.near) * k; s.fog.far = b.far + (520 - b.far) * k;
-    for (const o of this.far) o.visible = k < 0.75; if (s.blades) s.blades.visible = this.v.gfx.blades && k < 0.05;
+    for (const o of this.far) o.visible = k < 0.75;
   }
   // force：開場演出直接指定展開程度（0～1）
   update(F, dt, force) {

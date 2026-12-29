@@ -144,6 +144,8 @@ export class Play {
   free(p0, v0) { this.path = flyPath(p0, v0, { sec: 6, env: this.opts.env }); this.pi = 0; this.ball.mode = 'free'; this.holder = null; this.inAir = false; this.thr = null; this.assign(); }
 
   // ---- 守備分派 ----
+  // 球正從高處掉下來：不必跳，等它落下或飛撲就好
+  dropping(i) { const a = at(this.path, i, {}), b = at(this.path, i + 2, {}); return a.y - b.y > 0.6 * hyp(b.x - a.x, b.z - a.z); }
   bestPlan(f) {
     const P = this.path, o = {}; let best = null, dive = null;
     const airEnd = P.bounce < 0 ? P.n : P.bounce, limit = P.hr >= 0 ? P.hr : P.n;
@@ -156,7 +158,7 @@ export class Play {
       if (o.y < 2.35 && d - 0.75 - this.grab <= run) { if (!best || o.y < best.y) best = { i, x: o.x, z: o.z, y: o.y, mode: 'stand', air, slack: best ? best.slack : run - d }; if (o.y <= REACH_Y || i - (best.i0 ??= i) > 14) break; continue; } if (best) break;
       if (!dive && t > avail + 0.12) {
         if (o.y < 1.3 && d - 2.1 - this.grab <= run) dive = { i, x: o.x, z: o.z, y: o.y, mode: 'dive', air, slack: run - d };
-        else if (o.y >= 2.35 && o.y < 3.35 && d - 0.7 <= run) dive = { i, x: o.x, z: o.z, y: o.y, mode: 'jump', air, slack: run - d };
+        else if (o.y >= 2.35 && o.y < 3.35 && d - 0.7 <= run && !this.dropping(i)) dive = { i, x: o.x, z: o.z, y: o.y, mode: 'jump', air, slack: run - d };
       }
     }
     if (P.hr > this.pi && !P.grd && OF[f.pos] && (at(P, P.hr - 1, o), P.hrY < Math.min(4.35, fenceH(angOf(o.x, o.z)) + 1.15))) { // 沒收全壘打；高牆跳不到
@@ -335,7 +337,7 @@ export class Play {
       if (p.mode === 'big') { if (left > 0) return; mode = 'big'; }
       else if (p.mode === 'stand') { if (d < 1.0 + this.grab && b.y < 2.4 && (left <= 0.02 || b.y <= REACH_Y)) mode = 'stand'; else if (left < -0.35) return this.replan(); }
       else if (p.mode !== 'watch') {
-        if (p.mode === 'dive' && left < 0.3 && left > 0 && f.anim !== 'dive') { this.setAnim(f, 'dive'); f.rot = Math.atan2(p.x - f.x, p.z - f.z); f.dvx = (p.x - f.x) / 0.36; f.dvz = (p.z - f.z) / 0.36; }
+        if (p.mode === 'dive' && left < 0.3 && left > 0 && f.anim !== 'dive') { this.setAnim(f, 'dive'); f.rot = Math.atan2(p.x - f.x, p.z - f.z); f.dvx = (p.x - f.x) / 0.36; f.dvz = (p.z - f.z) / 0.36; const H = clamp(p.y - 0.4, 0, 1.15); if (H > 0.12) f.leap = { tc: this.t + left, up: 0.3, dn: 0.24 + H * 0.14, H }; }
         if (left <= 0) { if (p.mode === 'rob' && this.pi >= this.path.hr) { p.mode = 'watch'; return; } mode = p.mode; }
       }
       if (p.mode !== 'dive' && p.mode !== 'watch' && p.mode !== 'big' && p.y > REACH_Y + 0.12 && !f.hop && left > 0 && d < 5) { const H = clamp(p.y - 2.12, 0, 2), U = 0.3 + 0.13 * H; if (left <= U) this.jumpAt(f, left, H, p); }
@@ -449,8 +451,9 @@ export class Play {
   }
   moveFielder(f) {
     f.at += DT; if (f.hop) { // 空中：只照跳躍的弧線移動，落地前不換動作
-      const h = f.hop, q = (this.t - h.tc) / h.U; if (this.holder !== f && q < 0) { const n = Math.max(DT, h.tc - this.t), dx = h.x - f.x, dz = h.z - f.z, d = hyp(dx, dz), v = Math.min(f.spd * 0.8, Math.max(0, d - 0.12) / n) * DT; if (d > 0.01) { f.x += (dx / d) * v; f.z += (dz / d) * v; } } f.lift = Math.max(0, h.H * (1 - q * q)); f.fall = 0; if (f.react > 0) f.react -= DT; if (f.busy > 0) f.busy -= DT; if (q < 1 || f.at < 0.56) return; f.hop = null; f.lift = 0; }
-    if (f.lift > 0) { f.fall += 26 * DT; f.lift = Math.max(0, f.lift - f.fall * DT); }
+      const h = f.hop, q = (this.t - h.tc) / h.U; if (this.holder !== f && q < 0) { const n = Math.max(DT, h.tc - this.t), dx = h.x - f.x, dz = h.z - f.z, d = hyp(dx, dz), v = Math.min(f.spd * 0.8, Math.max(0, d - 0.12) / n) * DT; if (d > 0.01) { f.x += (dx / d) * v; f.z += (dz / d) * v; } } f.lift = Math.min(Math.max(0, h.H * (1 - q * q)), (f.lift || 0) + 9 * DT); f.fall = 0; if (f.react > 0) f.react -= DT; if (f.busy > 0) f.busy -= DT; if (q < 1 || f.at < 0.56) return; f.hop = null; f.lift = 0; }
+    if (f.leap) { const h = f.leap, d = this.t - h.tc, q = d / (d < 0 ? h.up : h.dn); f.fall = 0; if (f.anim !== 'dive' || q >= 1) f.leap = null; else f.lift = Math.max(0, h.H * (1 - q * q)); } // 飛撲接高球：身體騰空，在接球那一刻最高
+    else if (f.lift > 0) { f.fall += 26 * DT; f.lift = Math.max(0, f.lift - f.fall * DT); }
     if (f.react > 0) { f.react -= DT; if (f.deco && f.react > 0.1 && f.react < 1.05 && this.ball.mode === 'free') { const dx = f.deco.x - f.x, dz = f.deco.z - f.z, d = hyp(dx, dz); if (d > 1) { f.x += (dx / d) * f.spd * 0.7 * DT; f.z += (dz / d) * f.spd * 0.7 * DT; f.rot = Math.atan2(dx, dz); this.setAnim(f, 'run'); } } if (f.react <= 0 && f.deco && this.ball.mode === 'free') { f.deco = null; this.assign(); } return; }
     if (f.diveT > 0) f.diveT -= DT;
     if (f.anim === 'dive' && f.at < 0.36 && f.dvx !== undefined) { f.x += f.dvx * DT * 0.8; f.z += f.dvz * DT * 0.8; if (f.busy > 0) f.busy -= DT; return; }

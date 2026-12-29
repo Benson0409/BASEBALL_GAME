@@ -34,7 +34,7 @@ export class Stage {
   // 換球場時重新蒐集燈具、材質與觀眾位置
   bind() {
     const v = this.v; this.dim(0); this.L = [[v.hemi, 0.3], [v.fill, 1.9]]; this.M = new Map(); const pts = [], sd = [], m4 = new THREE.Matrix4(); let crowd = [];
-    v.stad.group.traverse(o => { if (o.isLight) this.L.push([o, 0.07]); if (o.isInstancedMesh && o.name !== '草葉' && o.position.lengthSq() === 0 && o !== v.stad.blades) crowd.push(o); if (o.isMesh && o.material?.isMeshBasicMaterial) this.M.set(o.material, o.material.color.clone()); }); this.L = this.L.map(([l, k]) => [l, l.intensity, k]);
+    v.stad.group.traverse(o => { if (o.isLight) this.L.push([o, 0.07]); if (o.isInstancedMesh && o.position.lengthSq() === 0) crowd.push(o); if (o.isMesh && o.material?.isMeshBasicMaterial) this.M.set(o.material, o.material.color.clone()); }); this.L = this.L.map(([l, k]) => [l, l.intensity, k]);
     for (const c of crowd) for (let i = 0; i < c.count; i += 3) { c.getMatrixAt(i, m4); const y = m4.elements[13]; if (y > 1.5) { pts.push(m4.elements[12], y + 1.15, m4.elements[14]); sd.push((i * 0.618) % 1); } }
     this.phone.geometry.dispose(); this.phone.geometry = new THREE.BufferGeometry(); this.phone.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); this.phone.geometry.setAttribute('s', new THREE.Float32BufferAttribute(sd, 1)); this.fogC = v.scene.fog?.color.clone(); this.bg = v.scene.background?.isColor ? v.scene.background.clone() : null;
   }

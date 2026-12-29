@@ -19,7 +19,7 @@ const UMP = { id: 'ump', name: '裁判', abbr: '', league: 'ump', colors: { p: '
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp;
 // 畫質分級。auto 從高開始，跟不上就自動往下調
 // hi＝人物在畫面上超過幾像素高就用精細模型；show＝燈光秀與特效等級（0 簡單、1 標準、2 華麗）
-const GFX = { ultra: { post: true, shadow: 4096, hi: 40, blades: true, show: 2 }, high: { post: true, shadow: 2048, hi: 120, blades: true, show: 1 }, mid: { post: true, shadow: 1024, hi: 200, blades: false, show: 1 }, low: { post: false, shadow: 1024, hi: 420, blades: false, show: 0 } }, MODEL = { fine: 40, std: 130, lite: 420 };
+const GFX = { ultra: { post: true, shadow: 4096, hi: 40, show: 2 }, high: { post: true, shadow: 2048, hi: 120, show: 1 }, mid: { post: true, shadow: 1024, hi: 200, show: 1 }, low: { post: false, shadow: 1024, hi: 420, show: 0 } }, MODEL = { fine: 40, std: 130, lite: 420 };
 const groundY = (x, z) => { const d = Math.hypot(x - MOUND.x, z - MOUND.z); return MOUND.y * clamp(1.35 - d / 2.0, 0, 1); };
 
 // 領域與長效魔法的畫面資料；施放者的位置只在第一次記下
@@ -89,7 +89,7 @@ export class View {
   get show() { return this.sq ? +this.sq : this.gfx.show; }
   applyShow() { this.fx.k = [0.45, 1, 1.4][this.show]; }
   setTier(t) { this.tier = t; this.gfx = GFX[t]; this.applyTier(); this.applyShow(); this.resize(); }
-  applyTier() { const s = this.stad, g = this.gfx; if (!s) return; if (s.sun.shadow.mapSize.x !== g.shadow) { s.sun.shadow.mapSize.set(g.shadow, g.shadow); s.sun.shadow.map?.dispose(); s.sun.shadow.map = null; } if (s.blades) s.blades.visible = g.blades; }
+  applyTier() { const s = this.stad, g = this.gfx; if (!s) return; if (s.sun.shadow.mapSize.x !== g.shadow) { s.sun.shadow.mapSize.set(g.shadow, g.shadow); s.sun.shadow.map?.dispose(); s.sun.shadow.map = null; } }
   setStadium(theme, home, away, weather = null) {
     if (this.stad) { this.scene.remove(this.stad.group); this.stad.dispose(); } this.theme = theme; const s = (this.stad = createStadium({ theme, homeColors: home.colors, awayColors: away.colors, near: this.hiPx < 400, homeName: home.name, awayName: away.name, homeAbbr: home.abbr, awayAbbr: away.abbr, flag: home.abbr === 'TOR' ? 'ca' : { cpbl: 'tw', npb: 'jp', mlb: 'us' }[home.league] || 'tw', weather })); this.sky ||= new Sky(this.scene); this.wx = s.indoor ? null : weather; this.sky.set(this.wx, s.petals && !s.style.snow, this.tier === 'low' || this.phone); this.scene.add(s.group); this.scene.background = s.background; this.scene.fog = s.fog;
     this.hemi.intensity = s.indoor || s.style.night ? 0.8 : 0.84; const E = { classic: ['#b9dcf5', '#6f7f4c'], dome: ['#a9c2cf', '#6b7f68'], night: ['#33507a', '#33473f'], star: ['#5a68b4', '#46506a'], sunset: ['#e8a98c', '#77684c'], sakura: ['#d6dff2', '#7b8a5c'], canyon: ['#c9dcee', '#8f7a50'], mountain: ['#b4d9f6', '#66803f'] }[theme] || s.style.env || ['#b9dcf5', '#6f7f4c'], G = { rain: '#7d8a93', snow: '#c9d4da', cloud: '#b3c2ca' }[this.wx?.kind]; this.scene.environment?.dispose(); this.scene.environment = makeEnv(this.r, G && !s.style.night ? G : E[0], E[1], !!s.style.night); this.applyTier(); this.stage.bind(); this.realm.bind(); this.magic.reset();
