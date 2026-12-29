@@ -4,6 +4,10 @@
 
 **[立即在瀏覽器玩](https://benson0409.github.io/BASEBALL_GAME/play/)** ｜ [下載 Windows 與 macOS 版](#下載) ｜ [操作說明](操作說明.md) ｜ [更新內容](docs/release-notes.md)
 
+[![播放 90 秒宣傳片](docs/img/宣傳片.jpg)](https://benson0409.github.io/BASEBALL_GAME/trailer.mp4)
+
+**[播放 90 秒宣傳片](https://benson0409.github.io/BASEBALL_GAME/trailer.mp4)**（29 MB，有聲音），也可以[下載影片](https://github.com/Benson0409/BASEBALL_GAME/releases/download/v1.8.0/BASEBALL_GAME-trailer.mp4)。
+
 ![打擊畫面](docs/img/打擊.jpg)
 
 ## 特色

@@ -14,6 +14,8 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
       - run: npm ci && npm test && npm run release
+      # 宣傳片放在 Release，發布時再抓進網站，才能直接在瀏覽器播放
+      - run: curl -fsSL --retry 3 -o release/trailer.mp4 https://github.com/Benson0409/BASEBALL_GAME/releases/download/v1.8.0/BASEBALL_GAME-trailer.mp4
       - uses: actions/upload-pages-artifact@v5
         with: { path: release }
       - id: d
