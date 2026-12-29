@@ -1,4 +1,5 @@
 // 將引擎狀態擷取成影格，再由影格畫出畫面。即時與重播走同一條路。
+import { vp } from '../screen.js';
 import * as THREE from 'three';
 import { createStadium } from './stadium.js';
 import { Character, cadence } from './characters.js';
@@ -80,7 +81,7 @@ export class View {
     if (canvas.after) { const s = (this.sn = document.createElement('canvas')); s.id = 'snap'; s.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;opacity:0'; canvas.after(s); this.snx = s.getContext('2d', { alpha: false }); }
     this.stage = new Stage(this); this.realm = new Realm(this); this.magic = new Magic(this); this.post = new Post(this.r); this.resize(); addEventListener('resize', () => this.resize());
   }
-  resize() { const w = innerWidth, h = innerHeight; this.r.setPixelRatio(this.dpr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.scene.userData.h = (h * this.dpr) / 2; if (this.gfx.post) this.post.size(w * this.dpr, h * this.dpr); }
+  resize() { const w = vp.w, h = vp.h; this.r.setPixelRatio(this.dpr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.scene.userData.h = (h * this.dpr) / 2; if (this.gfx.post) this.post.size(w * this.dpr, h * this.dpr); }
   setQuality(q = 'auto') { const auto = q === 'auto'; if (this.q === q) return; this.q = q; this.auto = auto; this.locked = false; this.ups = 0; this.slow = this.good = 0; this.tryFrom = null; { const r = devicePixelRatio || 1; this.dpr = q === 'ultra' ? Math.min(2.5, Math.max(r, 1.5)) : Math.min(r, q === 'high' ? 2 : 1.5); } this.setTier(auto ? (this.phone ? 'mid' : 'high') : q); }
   glow(k) { this.post.final.uniforms.glow.value = 0.06 * k; }
   // 人物模型與燈光秀可以單獨指定，沒指定就跟著畫質
@@ -102,7 +103,7 @@ export class View {
   warm(m) { const list = []; for (const f of m.play.F) list.push({ k: 'f' + (1 - m.half) + f.pid, s: 1 - m.half, pid: f.pid, role: f.pos === 'C' ? 'c' : 'f' }); const o = m.T[m.half].order; for (const q of o) for (const r of 'br') list.push({ k: r + m.half + q.pid, s: m.half, pid: q.pid, role: r }); for (let i = 0; i < SQUAD; i++) list.push({ k: 'd' + (1 - m.half) + i, s: 1 - m.half, pid: 'cheer' + i, role: 'd' }); list.push({ k: 'm' + (1 - m.half), s: 1 - m.half, pid: 'coach', role: 'm' }); for (let i = 0; i < 4; i++) list.push({ k: 'u' + i, s: 0, pid: 'ump' + i, role: 'u' }); this.queue = list; }
   draw(F, dt, { hideC = false, trailScale = 1 } = {}) {
     this.t += dt; if (this.queue?.length) { const c = this.char(this.queue.shift()); c.group.visible = false; }
-    for (const c of this.chars.values()) c.used = false; const bp = this.bp || (this.bp = V()), M = new THREE.Matrix4(); bp.set(F.b.x, F.b.y, F.b.z); let n = 0, holder = null, built = 0; const S = this.apart(F.e), kpx = (innerHeight * this.dpr * 1.75) / (2 * Math.tan((this.cam.fov * Math.PI) / 360));
+    for (const c of this.chars.values()) c.used = false; const bp = this.bp || (this.bp = V()), M = new THREE.Matrix4(); bp.set(F.b.x, F.b.y, F.b.z); let n = 0, holder = null, built = 0; const S = this.apart(F.e), kpx = (vp.h * this.dpr * 1.75) / (2 * Math.tan((this.cam.fov * Math.PI) / 360));
     for (const [ei, e0] of F.e.entries()) {
       const e = e0, c = this.char(e); const [px, pz, dg] = this.follow(c, e, S[ei][0], S[ei][1], dt); c.used = true; const y = groundY(px, pz) + (e.y || 0), sc = e.sc || 1; c.group.position.set(px, y, pz); c.sc = c.rot === undefined ? (e.cl ? 0.15 : sc) : Math.abs(sc - (c.sc || 1)) < 0.004 ? sc : damp(c.sc || 1, sc, 7, dt); c.group.scale.setScalar(c.sc);
       if (!(hideC && e.role === 'c')) { const big = kpx / Math.max(1, Math.hypot(this.cam.position.x - px, this.cam.position.y - 1, this.cam.position.z - pz)), hp = this.hiPx, want = e.role === 'd' ? hp < 400 : c.hi ? big > hp * 0.75 : big > hp; if (want !== c.hi && (c.geos[want ? 1 : 0] || !built++)) c.detail(want); } if (c.rot === undefined) c.rot = e.r; let d = e.r - c.rot; d = Math.atan2(Math.sin(d), Math.cos(d)); c.rot += d * (1 - Math.exp(-({ dive: 26, throw: 22, slide: 24, jump: 20, field: 18, catch: 18 }[e.a] || 13) * dt)); c.group.rotation.y = c.rot; c.group.rotation.x = e.tb ? -e.tb * 14 : 0;
@@ -186,8 +187,8 @@ export class View {
     this.setCam(pos, tgt, clamp(2 * Math.atan(8.5 / D) * 57.3, 17, 46), cut ? 0 : 7, dt);
   }
   camTitle() { this.foc.z = 0; const t = this.t * 0.05; this.setCam(V(Math.sin(t) * 46, 17 + Math.sin(t * 1.7) * 5, -38 + Math.cos(t) * 46), V(Math.sin(t) * -16, 5, -52 - Math.cos(t) * 12), 50); }
-  project(x, y, z, o = {}) { const v = this._pv || (this._pv = V()); v.set(x, y, z).project(this.cam); o.x = (v.x + 1) * 0.5 * innerWidth; o.y = (1 - v.y) * 0.5 * innerHeight; o.vis = v.z < 1; return o; }
+  project(x, y, z, o = {}) { const v = this._pv || (this._pv = V()); v.set(x, y, z).project(this.cam); o.x = (v.x + 1) * 0.5 * vp.w; o.y = (1 - v.y) * 0.5 * vp.h; o.vis = v.z < 1; return o; }
   // 螢幕座標 → 本壘板平面 (z=0)
-  plate(mx, my) { const v = this._pw || (this._pw = V()); v.set((mx / innerWidth) * 2 - 1, 1 - (my / innerHeight) * 2, 0.5).unproject(this.cam).sub(this.cam.position); const k = -this.cam.position.z / v.z; return { x: this.cam.position.x + v.x * k, y: this.cam.position.y + v.y * k }; }
+  plate(mx, my) { const v = this._pw || (this._pw = V()); v.set((mx / vp.w) * 2 - 1, 1 - (my / vp.h) * 2, 0.5).unproject(this.cam).sub(this.cam.position); const k = -this.cam.position.z / v.z; return { x: this.cam.position.x + v.x * k, y: this.cam.position.y + v.y * k }; }
 }
 export const trailColor = t => PITCH[t]?.color || '#ffffff';
