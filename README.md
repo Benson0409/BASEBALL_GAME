@@ -1,8 +1,23 @@
 # 棒球大亂鬥 BASEBALL_GAME
 
-卡通風格的 3D 棒球遊戲，收錄中職、日職、美職 48 支一軍球隊，加上中職二軍、日職二軍、美職 3A 與 6 支明星隊，共 2,765 名球員，在 16 座外野形狀不同的球場比賽。可以和電腦對戰、自組全明星隊、下達攻守戰術，安打與美技會重播。另有「特殊能力大亂鬥」：45 招不講理的大招，可以展開領域把整座球場變成火鍋、深海或外太空，還有會放長效魔法的魔法系球員；每位球員都有自己的專屬技能，能力越高越強。八座球場有晴雨雪風，比賽前有主播台與升旗典禮，接近的判決可以看慢動作重播。
+卡通風格的 3D 棒球遊戲。收錄中職、日職、美職共 104 隊、2,765 名球員，電腦和手機都能玩，也可以離線玩。
+
+**[立即在瀏覽器玩](https://benson0409.github.io/BASEBALL_GAME/play/)** ｜ [下載 Windows 與 macOS 版](#下載) ｜ [操作說明](操作說明.md) ｜ [更新內容](docs/release-notes.md)
 
 ![打擊畫面](docs/img/打擊.jpg)
+
+## 特色
+
+- **三大聯盟的球員**：一軍 48 隊，加上中職二軍 6 隊、日職二軍 14 隊、美職 3A 30 隊與 6 支 2026 年明星隊。也可以自己挑人組全明星隊。
+- **16 座球場**：外野距離、牆高和場外景色都不同，會影響打球。有 11 公尺高牆、河岸、夜市、玉米田、火山島和兩座巨蛋。
+- **特殊能力大亂鬥**：45 招大招，每位球員都有自己的專屬技能，能力越高越強。領域展開會把整座球場變成火鍋、深海或外太空；打者和守備同時放招時，比力量決勝負。
+- **投打守跑都能操作**：球種與控球、球棒瞄準、飛撲選擇、單獨指揮每位跑者，還有戰術板、換投手與守備布陣。也可以只看電腦對打。
+- **像看轉播一樣**：賽前主播台與升旗典禮、裁判手勢、重播挑戰、精彩回放，以及每位球員的原創應援曲。所有演出都能跳過或關閉。
+- **天氣**：晴、雨、雪和強風會改變球的飛行與滾動，室內球場不受影響。
+
+![領域展開與技能對決](docs/img/技能.jpg)
+
+![夜市、三橋河岸、火山島與玉米田球場](docs/img/球場.jpg)
 
 ## 下載
 
@@ -13,7 +28,7 @@
 | macOS | [BASEBALL_GAME-macOS.dmg](https://github.com/Benson0409/BASEBALL_GAME/releases/latest/download/BASEBALL_GAME-macOS.dmg) | 拖進「應用程式」。被擋下時到「系統設定」的「隱私權與安全性」，按「仍要打開」 |
 | 不想安裝 | [BASEBALL_GAME.html](https://github.com/Benson0409/BASEBALL_GAME/releases/latest/download/BASEBALL_GAME.html) | 用電腦的 Chrome 或 Edge 打開這一個檔案 |
 
-安全提醒是因為遊戲沒有購買開發者簽章。也可以從[下載頁](https://benson0409.github.io/BASEBALL_GAME/)選擇。操作方式見[操作說明](操作說明.md)。
+安全提醒是因為遊戲沒有購買開發者簽章。也可以從[下載頁](https://benson0409.github.io/BASEBALL_GAME/)選擇。
 
 ![跑壘畫面與跑者小視窗](docs/img/跑壘.jpg)
 
@@ -39,7 +54,8 @@
 - `src/engine/weather.js`：風、雨、雪對球路與滾動的影響
 - `src/umpires.js`：裁判手勢、接近判決與重播判決
 - `src/pregame.js`：賽前轉播、升旗典禮、兩隊對戰
-- `src/render/`：球場、角色、特效、場間演出
+- `src/render/`：球場、角色、觀眾與啦啦隊、特效、場間演出；`realm.js`、`realm-ground.js` 是領域展開
+- `src/leave.js`、`replay.js`：跑者走回休息室、精彩回放
 - `src/ui/`：比賽介面與選單
 - `src/audio.js`、`music.js`：音效、主題曲、每位球員的應援曲與典禮奏樂，全部由程式即時合成
 - `src/data/teams.json`：球隊與球員資料，由 `node scripts/build-data.mjs` 從 `data/raw/` 重建；`node scripts/fetch-data.mjs mlb`（或 `npb`、`cpbl`）重新收集真實數據。二軍、3A 與明星賽名單由 `node scripts/build-minor.mjs` 整理；公開資料沒有二軍與 3A 的球種和球速，這兩項是依成績估算
@@ -53,9 +69,9 @@
 
 ## 發布新版
 
-1. 改 `package.json` 與 `app/package.json` 的版本號，更新 `docs/release-notes.md`。
+1. 改 `package.json` 與 `app/package.json` 的版本號，更新 `docs/release-notes.md`，執行 `npm test` 與 `npm run release`。
 2. 合併到 `main`，下載頁與手機版會自動更新。
-3. 推一個 `v` 開頭的標籤（例如 `v1.5.0`），GitHub 會打包 Windows 與 macOS 版、實際開啟檢查，再放到 Release。下載連結不會變。
+3. 推一個 `v` 開頭的標籤（例如 `v1.8.0`），GitHub 會打包 Windows 與 macOS 版、實際開啟檢查，再放到 Release。下載連結不會變。
 
 ## 說明
 
