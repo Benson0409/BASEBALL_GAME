@@ -494,6 +494,12 @@
 .sheet .mn-pick-list { grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px; border-radius: 0; } .sheet .mn-pick-item { min-height: 48px; font-size: 16px; background: #1d3a36; } .sheet .mn-pick-item[aria-selected=true] { background: var(--mn-orange); }
 .sheet .many .mn-pick-list { grid-template-columns: repeat(3, 1fr); } .sheet .many .mn-pick-item { padding-right: 8px; }
 @media (max-height: 560px) and (max-width: 720px) { .touch .mn-title-nav .mn-button { font-size: 16px; } }
+/* 手機：主選單排兩欄，標題列與底列收窄，兩隊並排 */
+@media (max-height: 560px) {
+  .touch .mn-title { padding-inline: 20px; } .touch .mn-title-content { grid-template-columns: auto minmax(0, 440px); gap: clamp(18px, 4vw, 60px); } .touch .mn-title .mn-logo { font-size: min(19vh, 7.6vw); } .touch .mn-title-nav { width: 100%; grid-template-columns: 1fr 1fr; gap: 14px 12px; } .touch .mn-title-nav .mn-button { min-height: 60px; padding-inline: 50px 14px; } .touch .mn-title-nav .mn-button::before { left: 9px; } .touch .mn-title-nav .mn-button::after { content: none; }
+  .touch .mn-header { padding-block: 5px 14px; } .touch .mn-footer { padding-block: 5px; } .touch .mn-matchup { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; } .touch .mn-lineup-editor { grid-template-columns: minmax(0, 1fr) minmax(200px, 34%); }
+  .touch .mn-root .mn-button { min-width: calc(40px / var(--mz, 1)); } .touch .mn-footer .mn-button { min-width: calc(96px / var(--mz, 1)); }
+}
 .touch .mn-root :is(.mn-button, .mn-select, .mn-input, .st-op):not(.mn-player-row, .mn-slot) { border-radius: 30px; }
 
 .mn-mage { display: inline-block; margin-top: 6px; padding: 3px 12px; border-radius: 14px; background: #5a3f9a; color: #f3ecff; font-size: 14.5px; font-weight: 800; }
