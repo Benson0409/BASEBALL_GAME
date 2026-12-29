@@ -19,3 +19,4 @@
 - [x] 1.8.0（2026-12-28）：手部模型與握棒（player.py 的 grip）、二軍／3A／明星隊（scripts/build-minor.mjs）、16 座球場（engine/field.js 的 PARKS、render/parks.js）、混音與節拍（audio.js 的 MIX、cue）、scripts/test-parks.mjs
 - [x] 1.7.0（2026-12-28）：Blender 重做人物模型（art/blender/player.py → src/assets/player-models.json、src/render/mold.js）、2026 年底名單 1,364 人、跑者與出局者走回休息室（src/leave.js）、投手補一壘、局間換投、九宮格出手後消失、慶祝閃爍與文字重疊修正；技能增為 45 招（8 種領域展開、7 種長效魔法、魔法系球員，src/render/realm.js、realm-ground.js）；躍起接球會真的離地、揮棒重做、技能特寫滑回比賽鏡頭；啦啦隊移到看台並帶動毛巾（src/render/cheer.js）；壘間出局沿壘線外側走回；局間調整面板（換投手與布陣，按開始才繼續）；畫質五級，人物模型與燈光秀可單獨設定；觀眾重做成跟人物同比例的十四種造型（src/render/crowd.js），啦啦隊每隊九人長相各異；自動畫質不再因單格卡頓降級，順暢後會升回
 - [x] 1.8.1（2026-12-29）：移除立體草葉、飛撲騰空（play.js 的 leap）、高飛球不亂跳（dropping）、領域漂浮物讓開鏡頭（realm.js 的 over）、跑者小視窗排版、宣傳片公開（Release 檔由 pages.yml 抓進網站）
+- [x] 1.8.2（2026-12-29）：手機直拿自動轉橫（screen.js，樣式的 vw/vh 由 vite.config.js 換成變數）、手機鏡頭與按鈕重排（hud.css 的 max-height:560px）、球種清單不再閃（.pit.off）
