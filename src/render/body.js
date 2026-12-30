@@ -35,9 +35,9 @@ export const headOf = ({ face = 0, chin = 0, fem = false, g = null }) => (a, y, 
   let x = sa * cp * (0.267 + face * 0.009), z = ca * cp * 0.257, h = y;
   if (g) { // 成人的臉：顴骨、下顎角、方下巴，臉頰往內收
     const as = Math.abs(sa), t = -sp, jaw = Math.exp(-(((t - 0.6) / 0.24) ** 2)), bone = Math.exp(-(((t - 0.16) / 0.15) ** 2)), side = sm((as - 0.3) / 0.5), hol = Math.exp(-(((t - 0.4) / 0.17) ** 2)) * Math.exp(-(((as - 0.72) / 0.2) ** 2)) * (ca > 0 ? 1 : 0), box = sm((t - 0.66) / 0.24), f = cl(face, -0.4, 1);
-    x += sa * (jaw * (-0.006 + g.jw * 0.0068 + f * 0.012) + bone * 0.006 * (1 - f) - sm((t - 0.2) / 0.5) * 0.024 * (1 - Math.max(0, f))) + sa * box * cp * (0.026 + g.cw * 0.011) * side;
-    z += lo * fr * fr * cp * (0.046 + g.cl * 0.006) + bone * 0.004 * fr * as; h -= lo * (0.35 + 0.65 * fr) * (0.014 + g.cl * 0.0075);
-    const d = hol * (0.012 - f * 0.013) * (1 - g.hollow * -0.25); x -= sa * d * 0.8; z -= ca * d * 0.8;
+    x += sa * (jaw * (-0.006 + g.jw * 0.0105 + f * 0.012) + bone * 0.006 * (1 - f) - sm((t - 0.2) / 0.5) * 0.024 * (1 - Math.max(0, f))) + sa * box * cp * (0.026 + g.cw * 0.016) * side;
+    z += lo * fr * fr * cp * (0.046 + g.cl * 0.0085) + bone * 0.004 * fr * as; h -= lo * (0.35 + 0.65 * fr) * (0.014 + g.cl * 0.0105);
+    const d = hol * (0.012 - f * 0.013) * (1 + g.hollow * 0.6); x -= sa * d * 0.8; z -= ca * d * 0.8;
   } else if (!fem) { z += lo * fr * fr * cp * 0.036; x += Math.sign(sa) * Math.abs(sa) * ck * (0.006 + Math.max(0, face) * 0.017); h -= lo * fr * (0.004 + Math.max(0, chin) * 0.018); } else if (face || chin) { x += Math.sign(sa) * Math.abs(sa) * ck * face * 0.009; h -= lo * fr * chin * 0.014; z += lo * fr * fr * cp * chin * 0.016; } if (ca < 0) z *= 1 - 0.16 * lo; return [x + sa * cp * off, h + sp * off, 0.005 + z + ca * cp * off];
 };
 // 沿著臉部曲面的一條帶子（眉毛、嘴唇、八字鬍）：pts＝[角度, 高度, 半寬]，th 是厚度
@@ -53,6 +53,22 @@ export const edge = T => { const f = spline(T); return a => f(Math.min(PI, Math.
 const cover = (surf, B, off, na, nv, up) => { const O = typeof off === 'function' ? off : () => off; return loft((a, v) => { const n = nv - 2, j = Math.round(v * nv), b = B(a); if (up) { const k = cl((j - 2) / n); return surf(a, lat(k, b + (j < 1 ? 0.012 : 0), 0.466), j < 1 ? -0.012 : j < 2 ? O(a, 0) * 0.45 : O(a, k)); } const k = cl(j / n); return surf(a, lat(k, -0.036, b - (j > n + 1 ? 0.012 : 0)), j > n + 1 ? -0.012 : j > n ? O(a, 1) * 0.45 : O(a, 1 - k)); }, na, nv, up ? null : surf(0, -0.039, O(0, 1)), up ? surf(0, 0.469, O(0, 1)) : null); };
 export const hairMesh = (surf, B, off, na, nv) => cover(surf, B, off, na, nv, true);
 export const beardMesh = (surf, B, off, na, nv) => cover(surf, B, off, na, nv, false);
+// 垂在耳後與後頸的頭髮：上半段貼著頭形，過了耳朵就自然垂下；整片是一個封閉曲面，臉型怎麼變都跟著走
+// a0＝從哪個角度開始，bot(角度)＝髮尾高度，off(角度, 0~1 由上到下)＝厚度，yk＝開始垂下的高度
+export function hangMesh(surf, { a0, top = 0.25, bot, off, yk = 0.15, flare = 0, lean = 0, rim = 9, na = 40, nv = 14 }) {
+  const P = (u, k, o) => { const a = a0 + (2 * PI - 2 * a0) * u, B = bot(a), y = top + (B - top) * k; if (y >= yk) return surf(a, y, o); const q = surf(a, yk, o), t = (yk - y) / 0.2, f = 1 + flare * t * t; return [q[0] * f, y, q[2] * f - lean * t]; };
+  const pos = [], idx = [], M = nv * 2, W = M; // 每一條縱切面：外側由上到下，再由內側回到上面
+  for (let i = 0; i <= na; i++) { const u = i / na, a = a0 + (2 * PI - 2 * a0) * u, e = Math.pow(Math.max(0, 1 - (2 * u - 1) ** 8), 0.5); for (let j = 0; j < M; j++) { const out = j < nv, k = out ? j / (nv - 1) : 1 - (j - nv) / (nv - 1), y = top + (bot(a) - top) * k, tip = Math.sqrt(Math.max(0, 1 - Math.max(0, (k - 0.72) / 0.28) ** 2.4)), t0 = off(a, k), th = t0 + (Math.min(t0, 0.011) - t0) * sm((y - rim + 0.05) / 0.05); /* 帽緣底下收薄，不頂出帽子 */ pos.push(...P(u, k, out ? 0.004 + (th - 0.004) * e * (0.25 + 0.75 * tip) * (k < 0.08 ? k / 0.08 : 1) : -0.006 + 0.006 * k)); } }
+  for (let i = 0; i < na; i++) for (let j = 0; j < M; j++) { const A = i * W + j, B = i * W + ((j + 1) % M), D = A + W, E = B + W; idx.push(A, B, D, B, E, D); }
+  for (const [i, f] of [[0, 1], [na, 0]]) for (let j = 1; j < M - 1; j++) { const o = i * W; f ? idx.push(o, o + j + 1, o + j) : idx.push(o, o + j, o + j + 1); } return mesh(pos, idx);
+}
+// 辮子：沿著路徑（由下往上）的一條繩子，一節一節收放
+export function ropeMesh(pts, r, beads, ring, n) { const c = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), q = new THREE.Vector3(); return loft((a, v) => { c.getPoint(v, q); const w = r * (0.74 + 0.3 * Math.abs(S(v * beads * PI))) * Math.min(1, 0.45 + v * 7) * (v > 0.96 ? 0.7 : 1); return [q.x + S(a) * w, q.y, q.z + C(a) * w]; }, ring, n, pts[0], pts[pts.length - 1]); }
+// 長鬍子：從下巴往前下方垂，寬度與位置都依下巴的大小
+export function bagMesh(surf, len, na, nv) {
+  const Z = surf(0, 0.01, 0)[2], W = Math.abs(surf(1.15, 0.02, 0)[0]), y0 = surf(0, -0.02, 0)[1], R = [[y0 - len, 0.03, 0.02, 0, Z - 0.012], [y0 - len * 0.82, W * 0.42, 0.034, 0, Z - 0.02], [y0 - len * 0.45, W * 0.72, 0.05, 0, Z - 0.03], [y0, W * 0.93, 0.066, 0, Z - 0.04], [y0 + 0.045, W * 0.98, 0.07, 0, Z - 0.05], [y0 + 0.085, W * 0.86, 0.05, 0, Z - 0.05]], f = spline(R), a = R[0][0], b = R[5][0];
+  return loft((t, v) => { const y = a + (b - a) * v, q = f(y), k = 1 + 0.05 * C(t * 9 + v * 2) * (1 - v * 0.6); return [S(t) * q[1] * k, y + (v < 0.3 ? 0.007 * C(t * 9) * (1 - v / 0.3) : 0), q[4] + C(t) * q[2] * k]; }, na, nv, [0, a, R[0][4]], [0, b, R[5][4]]);
+}
 // ---------- 帽子與頭盔 ----------
 export const hatOf = soft => { const R = soft ? [0.286, 0.258, 0.288] : [0.2945, 0.289, 0.297], cy = 0.262, cz = -0.008; return { R, cy, cz, p(a, y, off = 0) { const u = (y - cy) / R[1], k = u >= 0 ? Math.sqrt(Math.max(0, 1 - u * u)) : 1 - u * u * 0.34, f = soft && u > 0 ? 1 + 0.1 * u * (1 - u) * Math.max(0, C(a)) * 4 * 0.16 : 1; return [S(a) * (R[0] * k + off), y, cz + C(a) * (R[2] * k * f + off)]; } }; };
 export function hatMesh(H, B, na, nv) {
