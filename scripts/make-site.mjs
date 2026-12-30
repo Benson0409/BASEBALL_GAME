@@ -9,7 +9,8 @@ fs.writeFileSync('release/BASEBALL_GAME.html', out);
 fs.rmSync('app/game', { recursive: true, force: true }); fs.mkdirSync('app/game', { recursive: true }); fs.writeFileSync('app/game/index.html', out);
 // 手機版：同一個遊戲，加上安裝資訊與離線快取
 fs.cpSync('site/play', 'release/play', { recursive: true });
-const head = '<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#101e1f"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="棒球大亂鬥"><script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script>';
+const head = '<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#101e1f"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="棒球大亂鬥"><script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(()=>{}))</script>';
 const play = once(out, '<title>棒球大亂鬥</title>', '<title>棒球大亂鬥</title>' + head); fs.writeFileSync('release/play/index.html', play);
 fs.writeFileSync('release/play/sw.js', once(rd('site/play/sw.js'), '__VERSION__', createHash('sha256').update(play).digest('hex').slice(0, 12)));
+fs.writeFileSync('release/play/version.json', JSON.stringify({ version: JSON.parse(rd('package.json')).version }));
 console.log('release/ 完成，遊戲檔', (Buffer.byteLength(out) / 1048576).toFixed(2), 'MB');

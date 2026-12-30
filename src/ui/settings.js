@@ -16,14 +16,14 @@ export const GROUPS = [
     { k: 'glow', h: '光暈', o: [['full', '一般'], ['soft', '柔和'], ['off', '關閉']] }, { k: 'shake', h: '畫面震動', o: YN() }, { k: 'buzz', h: '手機震動', o: YN(), phone: true, when: () => !!globalThis.navigator?.vibrate }, { k: 'showFps', h: '顯示幀數', o: YN('顯示', '隱藏') },
   ]],
   ['聲音', [
-    { k: 'volume', h: '總音量', r: 1 }, { k: 'mvol', h: '音樂音量', r: 1 }, { k: 'bgm', h: '主題曲', o: YN('播放') }, { k: 'ouen', h: '應援曲', o: YN('播放') },
+    { k: 'volume', h: '總音量', r: 1 }, { k: 'mvol', h: '音樂音量', r: 1 }, { k: 'bgm', h: '主題曲', o: YN('播放') }, { k: 'ouen', h: '應援曲', o: YN('播放') }, { k: 'ann', h: '全壘打播報', o: YN('播放') },
   ]],
   ['演出', [
     { k: 'pregame', h: '賽前典禮', o: [['full', '完整'], ['short', '只看對戰'], ['', '略過']] }, { k: 'replay', h: '精彩重播', o: [['all', '安打與美技'], ['big', '長打與美技'], ['off', '關閉']] },
     { k: 'cheer', h: '場間演出', o: YN('播放', '跳過') }, { k: 'swap', h: '局間調整', o: [['1', '等我確認'], ['', '自動繼續']], p: { 1: '輪到你守備前，先選投手與布陣再開始', '': '演出結束就開始，投手體力不足時才會停下來等' } }, { k: 'cele', h: '專屬慶祝', o: YN('播放') }, { k: 'cutin', h: '技能特寫', o: YN('完整', '簡短') },
   ]],
 ];
-export const DEFAULTS = { replay: 'all', autoBat: '', autoPitch: '', fielding: 'auto', superOn: '1', pace: 'normal', heat: '1', cheer: '1', swap: '1', model: '', lights: '', cele: '1', ouen: '1', bgm: '1', review: '1', gfx: 'auto', volume: 0.7, mvol: 0.8, dive: 'ask', cutin: '1', diff: 'pro', fps: '0', glow: 'full', shake: '1', showFps: '', pregame: 'full', hold: '', aid: 'weak', buzz: '1' };
+export const DEFAULTS = { replay: 'all', autoBat: '', autoPitch: '', fielding: 'auto', superOn: '1', pace: 'normal', heat: '1', cheer: '1', swap: '1', model: '', lights: '', cele: '1', ouen: '1', ann: '1', bgm: '1', review: '1', gfx: 'auto', volume: 0.7, mvol: 0.8, dive: 'ask', cutin: '1', diff: 'pro', fps: '0', glow: 'full', shake: '1', showFps: '', pregame: 'full', hold: '', aid: 'weak', buzz: '1' };
 const KEY = 'bb.settings.v1', SKIP = ['autoBat', 'autoPitch'];
 export const loadSettings = () => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { ...DEFAULTS }; } };
 export const saveSettings = s => { try { localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(Object.keys(DEFAULTS).filter(k => !SKIP.includes(k)).map(k => [k, s[k]])))); } catch { /* 無痕模式 */ } };

@@ -126,7 +126,13 @@ function songRow(player) {
   const on = () => songApi.previewing === player.id, b = el('button', 'mn-song-btn'), paint = () => { b.textContent = on() ? '停止' : '試聽'; b.setAttribute('aria-pressed', on()); };
   b.type = 'button'; b.setAttribute('aria-label', `試聽 ${player.name} 的應援曲`); paint();
   b.addEventListener('click', () => { songApi.unlock(); songApi.preview(player); paint(); if (on()) { const k = setInterval(() => { if (!b.isConnected || !on()) { clearInterval(k); paint(); if (!b.isConnected && on()) songApi.preview(null); } }, 300); } });
-  return el('div', 'mn-card-song', el('div', '', el('strong', '', '專屬應援曲'), el('span', '', songApi.songStyle(player))), b);
+  const row = el('div', 'mn-card-song'), own = songApi.own; if (!own?.put) return el('div', 'mn-card-song', el('div', '', el('strong', '', '專屬應援曲'), el('span', '', songApi.songStyle(player))), b);
+  // 換成自己的音樂檔：只存在這台裝置
+  const file = el('input'), msg = el('p', 'mn-song-msg'), team = own.teamKey(player); let key = player.id; file.type = 'file'; file.accept = 'audio/*,.mp3,.m4a,.wav,.ogg'; file.hidden = true;
+  const draw = err => { const mine = own.has(player.id), its = own.has(team), pick = (t, k) => { const q = el('button', 'mn-song-btn', t); q.type = 'button'; q.addEventListener('click', () => { songApi.unlock(); key = k; file.value = ''; file.click(); }); return q; }, drop = (t, k) => { const q = el('button', 'mn-song-btn', t); q.type = 'button'; q.addEventListener('click', async () => { if (on()) songApi.preview(null); await own.del(k); draw(); paint(); }); return q; };
+    msg.textContent = err || ''; msg.hidden = !err; row.replaceChildren(el('div', '', el('strong', '', '專屬應援曲'), el('span', '', songApi.songStyle(player))), b, el('div', 'mn-song-own', mine ? drop('改回內建', player.id) : pick('換成自己的音樂', player.id), its ? drop('全隊改回內建', team) : pick('全隊都換', team)), msg, file); };
+  file.addEventListener('change', async () => { const f = file.files[0]; if (!f) return; const ac = songApi.context?.(); if (!ac) return draw('聲音還沒啟動，請再按一次'); msg.hidden = false; msg.textContent = '正在讀取音檔'; try { if (on()) songApi.preview(null); await own.put(ac, key, f); draw(); } catch (e) { draw(e.message); } paint(); });
+  draw(); own.ready().then(() => row.isConnected && draw()); return row;
 }
 function playerCard(entry) {
   if (!entry) return el('section', 'mn-player-card mn-empty', '選擇球員以查看資料。');
@@ -250,7 +256,7 @@ function playerBrowser(entries, teams, onPick, { getPickState, label = '球員�
   return { node: el('section', 'mn-player-browser', heading, filters, list, pages), refresh };
 }
 
-export function createMenus(rootEl, { teams = [], themes = [], onStart, playSound, onReplayStop, portrait, song, opts } = {}) {
+export function createMenus(rootEl, { teams = [], themes = [], onStart, playSound, onReplayStop, portrait, song, opts, badge } = {}) {
   songApi = song ?? null;
   portraitFn = portrait;
   const view = el('div', 'mn-root');
@@ -344,7 +350,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
       button('特殊能力大亂鬥', () => { settings.skills = true; showQuick(); }, { className: 'mn-skill' }),
       button('全明星隊', showSaved), button('球員名鑑', showCatalog), button('設定', showSettings), button('玩法說明', showHelp));
     nav.setAttribute('aria-label', '主選單');
-    mount(el('section', 'mn-title', el('div', 'mn-title-content', title, nav)));
+    mount(el('section', 'mn-title', el('div', 'mn-title-content', title, nav), badge?.() || null));
   }
 
   function resolveTeam(side) {

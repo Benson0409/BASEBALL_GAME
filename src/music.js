@@ -1,8 +1,9 @@
 // 樂團：主題曲與每位球員的應援曲。旋律全部由程式原創，不含任何現有歌曲
+import { cheerOf, CALL, DRUM, VBPM } from './cheers.js';
 const mid = m => 440 * 2 ** ((m - 69) / 12);
 let curve; const dist = () => (curve ||= Float32Array.from({ length: 1024 }, (_, i) => Math.tanh((i / 511.5 - 1) * 5)));
 // 一組樂器。out 是輸出節點，nb 是雜訊緩衝
-export function makeBand(ac, out, nb, step = 0.19) {
+export function makeBand(ac, out, nb, step = 0.19, vox = () => {}) {
   const bus = (g, to = out) => { const n = ac.createGain(); n.gain.value = g; n.connect(to); return n; };
   const gtr = ac.createWaveShaper(); gtr.curve = dist(); const cab = ac.createBiquadFilter(); cab.type = 'lowpass'; cab.frequency.value = 3400; const gG = bus(0.2); gtr.connect(cab).connect(gG);
   const dl = ac.createDelay(0.5), fb = bus(0.24, dl), wet = bus(0.15); dl.delayTime.value = Math.min(0.49, step); // 回音剛好落在下一個八分音符
@@ -20,8 +21,8 @@ export function makeBand(ac, out, nb, step = 0.19) {
     kick(t, g = 0.75) { drop(t, 160, 44, 0.2, g); }, taiko(t, g = 0.7, f = 118) { drop(t, f, 46, 0.36, g); nz(t, 0.06, 'lowpass', 480, 0.7, g * 0.5); },
     snare(t, g = 0.45) { nz(t, 0.15, 'highpass', 1500, 0.7, g); drop(t, 220, 120, 0.1, g * 0.6); }, clap(t, g = 0.4) { for (const d of [0, 0.012, 0.026]) nz(t + d, 0.085, 'bandpass', 1500, 0.9, g * (d ? 0.6 : 1)); },
     hat(t, g = 0.1) { nz(t, 0.035, 'highpass', 7200, 0.7, g); }, crash(t, g = 0.3) { nz(t, 1.1, 'highpass', 4200, 0.6, g); },
-    // 觀眾齊喊：一群略微走音的聲音通過母音共振
-    shout(t, m, d, vowel = 'o', g = 0.16) { const F = { o: [480, 900], e: [520, 1900], a: [800, 1250], i: [330, 2300] }[vowel], a = env(t, d, g, 0.014, 0.07); a.connect(out); for (const [i, f] of F.entries()) { const b = ac.createBiquadFilter(), k = ac.createGain(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = 5; k.gain.value = i ? 0.8 : 1.5; b.connect(k).connect(a); for (const c of [-28, -9, 13, 31]) osc(t, mid(m), d, 'sawtooth', b, c); } nz(t, d, 'bandpass', F[0] * 1.4, 1.6, g * 0.8); },
+    // 觀眾齊喊：用真的人聲片段，不再用合成音
+    vox: (t, k, g = 1, rate = 1) => vox(t, k, g, rate, out), shout(t, m, d, vowel = 'o', g = 0.16) { vox(t, vowel === 'e' ? 'hey' : 'oh', g * 3.4, 1, out); },
   };
 }
 // ---------- 主題曲：E 小調、每分鐘 168 拍、32 小節循環 ----------
@@ -43,26 +44,30 @@ export function themeStep(B, n, t) {
 // ---------- 球員應援曲 ----------
 const PROG = [[5, 7, 4, 9], [9, 5, 7, 0], [0, 7, 9, 5], [5, 7, 9, 9], [0, 5, 7, 7], [9, 7, 5, 7], [0, 9, 5, 7], [2, 7, 0, 9]], MINOR = new Set([2, 4, 9]), SC = [0, 2, 4, 5, 7, 9, 11];
 const RH = ['x-x-x-xx', 'x--x--x-', 'xx-xx-x-', 'x-xxx-x-', 'x--xx-xx', 'x-x-xx-x', '-xx-x-x-', 'x-x--xx-', 'xxx-x-x-', 'x---x-x-', 'x--x-xx-', '-x-xx-x-'];
-export const STYLE = { npb: '小號與太鼓', cpbl: '電音應援', mlb: '搖滾登場曲' };
 export function compose(p) {
   const id = String(p.id); let h = 2166136261; for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; const R = () => { h = (h + 0x6d2b79f5) >>> 0; let t = Math.imul(h ^ (h >>> 15), 1 | h); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }, pick = a => a[Math.floor(R() * a.length)];
-  const style = id[0] === 'n' ? 'npb' : id[0] === 'c' ? 'cpbl' : 'mlb', r = p.r || {}, pow = r.pow ?? 60, spd = r.spd ?? 60, key = 57 + Math.floor(R() * 8), prog = [pick(PROG), pick(PROG)], bpm = { npb: 146, cpbl: 136, mlb: 118 }[style] + Math.round((spd - 60) * 0.35 + R() * 14 - 7), cr = [pick(RH), pick(RH), pick(RH)];
+  const Q = cheerOf(p), r = p.r || {}, pow = r.pow ?? 60, spd = r.spd ?? 60, key = 57 + Math.floor(R() * 8), PG = Q.mi ? PROG.filter(q => MINOR.has(q[0])) : PROG, prog = [pick(PG), pick(PG)], bpm = Q.b + Math.round((spd - 60) * 0.1 + R() * 6 - 3), cr = [pick(RH), pick(RH), pick(RH)];
   const near = (m, set) => { let b = m, bd = 99; for (let q = m - 6; q <= m + 6; q++) if (set.has((((q - key) % 12) + 12) % 12) && Math.abs(q - m) < bd) { b = q; bd = Math.abs(q - m); } return b; }, all = new Set(SC), hi = key + 21, lo = key + 5;
   let m = key + 12 + pick([0, 4, 7]); const bar = (c, rh, up) => { const ch = new Set([c, (c + (MINOR.has(c) ? 3 : 4)) % 12, (c + 7) % 12]); return [...rh].map((x, k) => { if (x !== 'x') return 0; m += pick([-4, -2, -2, 0, 2, 2, 3, 5]) + up; if (m > hi) m -= 7; if (m < lo) m += 7; m = near(m, k % 4 === 0 ? ch : all); return m; }); };
   const A = [bar(prog[0][0], cr[0], 0), bar(prog[0][1], cr[1], 0)], A2 = [bar(prog[0][2], cr[0], 1), bar(prog[0][3], cr[2], 0)]; const C = [bar(prog[1][0], cr[1], 1), bar(prog[1][1], cr[0], 1), bar(prog[1][2], cr[2], 0)]; m = near(m, new Set([0, 4, 7])); const E = [m, 0, near(m + 2, all), 0, key + 12, 0, 0, 0];
-  const name = String(p.name || '').replace(/^.*[.．・]/, ''), syl = Math.max(2, Math.min(5, [...name].length)); return { id, style, bpm, dt: 60 / bpm / 2, key, pc: key % 12, steps: [...A, ...A2, ...A, ...C.slice(0, 1), C[1], ...[C[2]], E].flat(), roots: [prog[0][0], prog[0][1], prog[0][2], prog[0][3], prog[0][0], prog[0][1], prog[1][0], prog[1][1], prog[1][2], 0], syl, pow, big: (p.ovr ?? 60) >= 78 };
+  return { id, Q, bpm, dt: 60 / bpm / 2, key, pc: key % 12, steps: [...A, ...A2, ...A, ...C.slice(0, 1), C[1], ...[C[2]], E].flat(), roots: [prog[0][0], prog[0][1], prog[0][2], prog[0][3], prog[0][0], prog[0][1], prog[1][0], prog[1][1], prog[1][2], 0], pow, big: (p.ovr ?? 60) >= 78 };
 }
-export const songLen = s => s.steps.length + 16; // 10 小節旋律＋2 小節喊名字
+export const songLen = s => s.steps.length + 32; // 10 小節旋律＋4 小節齊喊
+export const songStyle = s => s.Q.zh;
 export function songStep(B, s, n, t) {
-  const d = s.dt, L = s.steps.length, bar = n >> 3, k = n % 8, call = n >= L, heavy = Math.min(1, Math.max(0, (s.pow - 45) / 45)), root = s.key + (call ? 0 : s.roots[bar]) - 24;
-  if (!call && s.steps[n]) { let e = 1; while (n + e < L && !s.steps[n + e] && (n + e) % 8 !== 0 && e < 4) e++; const m = s.steps[n], q = e * d * 0.94; if (s.style === 'npb') { B.brass(t, m, q, 0.13); if (s.big) B.brass(t, m - 12, q, 0.06); } else if (s.style === 'cpbl') { B.synth(t, m, q, 0.07); B.brass(t, m, q, s.big ? 0.08 : 0.05); } else { B.organ(t, m, q, 0.13); if (s.big) B.brass(t, m, q, 0.06); } }
-  const G = 0.55 + heavy * 0.3;
-  if (s.style === 'npb') { if (k === 0 || k === 3 || k === 4 || (heavy > 0.6 && k === 6)) B.taiko(t, G, k === 0 ? 112 : 132); if (k === 2 || k === 6) B.clap(t, 0.36); if (k % 2) B.taiko(t, 0.12, 210); }
-  else if (s.style === 'cpbl') { if (k % 2 === 0) B.kick(t, G); if (k === 2 || k === 6) B.clap(t, 0.42); B.hat(t, k % 2 ? 0.13 : 0.06); if (!call) B.bass(t, root + (k % 2 ? 12 : 0), d * 0.8, 0.2); }
-  else { if (k === 0 || k === 4 || k === 5) B.kick(t, G); if (k === 2 || k === 6) { B.snare(t, 0.34); B.clap(t, 0.25); } B.hat(t, 0.08); if (!call) B.power(t, root + (root < s.key - 20 ? 12 : 0), d * (k % 4 === 0 ? 1.7 : 0.8), 0.3 + heavy * 0.16, k % 4 !== 0 && heavy < 0.5); }
-  if (s.style === 'npb' && !call && k === 0) B.bass(t, root, d * 3.4, 0.17);
-  // 喊名字：名字幾個字就喊幾聲，再接三聲「喔！」
-  if (call) { const q = n - L; if (q < s.syl) B.shout(t, s.key - (q === s.syl - 1 ? 0 : 3), d * 0.86, 'aeioa'[(q + s.id.length) % 5], 0.2); if (q === 8 || q === 10 || q === 12) { B.shout(t, s.key + 2, d * 1.5, 'o', 0.22); B.clap(t, 0.4); } if (q === 14) B.crash(t, 0.14); }
+  const d = s.dt, L = s.steps.length, bar = n >> 3, k = n % 8, call = n >= L, heavy = Math.min(1, Math.max(0, (s.pow - 45) / 45)), root = s.key + (call ? 0 : s.roots[bar]) - 24, { i, d: dr, L: lg } = s.Q;
+  if (!call && s.steps[n]) {
+    let e = 1; while (n + e < L && !s.steps[n + e] && (n + e) % 8 !== 0 && e < 4) e++; const m = s.steps[n], q = e * d * 0.94;
+    if (i === 'brass') { B.brass(t, m, q, 0.13); if (s.big || dr === 'npb2') B.brass(t, m - 12, q, 0.06); } else if (i === 'both') { B.brass(t, m, q, 0.1); B.synth(t, m, q, 0.04); } else if (i === 'synth') { B.synth(t, m, q, 0.07); if (s.big) B.brass(t, m, q, 0.05); } else if (i === 'organ') { B.organ(t, m, q, 0.15); if (s.big) B.brass(t, m, q, 0.05); } else { B.synth(t, m - 12, q, 0.045); B.organ(t, m, q, 0.09); }
+  }
+  // 鼓點：齊喊時只留大鼓與拍手，讓人聲清楚
+  const G = 0.5 + heavy * 0.25, D = DRUM[dr][k]; for (const c of D) {
+    if (c === 'k') B.kick(t, G); else if (c === 't') B.taiko(t, G, k === 0 ? 112 : 132); else if (call && lg !== 'm' && c !== 'c') continue; else if (c === 's') B.snare(t, dr === 'march' && k % 2 ? 0.14 : 0.32); else if (c === 'c') { if (!call) B.clap(t, 0.34); } else if (c === 'h') B.hat(t, k % 2 ? 0.09 : 0.06);
+  }
+  if (!call) { if (i === 'power' || dr === 'rock') B.power(t, root + (root < s.key - 20 ? 12 : 0), d * (k % 4 === 0 ? 1.7 : 0.8), 0.24 + heavy * 0.14, k % 4 !== 0 && heavy < 0.5); else if (lg === 'c' || dr === 'hip') B.bass(t, root + (k % 2 ? 12 : 0), d * 0.8, 0.18); else if (k === 0) B.bass(t, root, d * 3.4, 0.17); return; }
+  const q = n - L, v = s.bpm / VBPM[lg]; if (k === 0 && lg === 'c') B.bass(t, root, d * 1.6, 0.16);
+  for (const [at, w, g = 1] of CALL[s.Q.c]) if (at === q) { if (w === 'k') B.clap(t, 0.75); else B.vox(t, w === 'N' ? [s.Q.name, s.Q.team] : w === 'T' ? s.Q.team : w, 1.05 * g, v); }
+  if (q === 31) B.crash(t, 0.1);
 }
 
 // ---------- 典禮：國旗歌與各國國歌，原作皆已進入公有領域，這裡自行編配演奏 ----------

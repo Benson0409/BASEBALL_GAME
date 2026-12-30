@@ -201,7 +201,7 @@ export class Match {
         break;
       case 'flight': this.stepFlight(p); break;
       case 'live': if (this.skillOn && this.live === 'hit' && !p.done && Math.round(p.t * 60) % 10 === 0) { if (this.isCpu(1 - this.half)) cpuField(this); else { this.askField(); if (this.offer) break; } } p.step(); if (this.contact && p.log.hr && !p.hrT) p.hrT = p.t; if (p.hrT && p.t > p.hrT + 4.2) this.finishHR(p); if (this.walkOffNow(p)) p.endT = p.t + 0.7; if (p.done) this.endLive(); break;
-      case 'after': this.idle(p); if (p.log.foul && this.contact) p.coast(); for (const r of p.R) { r.at += DT; if (this.live !== null && p.moving) p.moveRunner(r); } if (this.pt >= this.afterT) this.next(); break;
+      case 'after': this.idle(p); if (p.log.foul && this.contact) p.coast(); for (const r of p.R) { r.at += DT; if (r.out) p.coastOut(r); if (this.live !== null && p.moving) p.moveRunner(r); } if (this.pt >= this.afterT) this.next(); break;
     }
   }
   idle(p) { for (const f of p.F) f.at += DT; }

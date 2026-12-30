@@ -277,7 +277,7 @@ export class Play {
     // 跑者
     const L = this.live().sort((a, b) => b.s - a.s || b.start - a.start);
     if (n % 4 === 0) L.forEach((r, i) => this.think(r, L[i - 1]));
-    for (const r of L) this.moveRunner(r);
+    for (const r of L) this.moveRunner(r); for (const r of this.R) if (r.out) { r.at += DT; this.coastOut(r); }
     // 球
     if (this.ball.mode === 'free') this.stepFree(); else if (this.ball.mode === 'throw') this.stepThrow();
     // 守備員
@@ -285,6 +285,11 @@ export class Play {
     if (this.holder) { this.carry(); if (this.holder) this.checkOuts(); }
     if (this.outs >= 3 && !this.endT) this.endT = this.t + 0.8;
     this.checkEnd();
+  }
+  // 出局後順著衝勁減速，滑壘的人滑完再站起來（只影響畫面，不改壘位）
+  coastOut(r) {
+    r.outT = (r.outT || 0) + DT; if (r.v > 0) { r.v = Math.max(0, r.v - (r.anim === 'slide' ? 36 : 20) * DT); const back = r.goal < r.s ? -1 : 1, b = Math.min(3, Math.max(0, Math.floor(r.s + 1e-6))), A = BASES[b], B = BASES[(b + 1) % 4], k = (back * r.v * DT) / BASE_LEN; r.x += (B.x - A.x) * k; r.z += (B.z - A.z) * k; }
+    if (r.anim === 'slide' && r.outT > 0.7) this.setAnim(r, 'out');
   }
   moveRunner(r) {
     r.at += DT; if (r.delay > 0) { r.delay -= DT; return; }
@@ -300,7 +305,7 @@ export class Play {
     } else r.s += Math.sign(d) * step;
     if (d < 0) r.v = Math.min(r.v, r.max * 0.85);
     // 滑壘
-    const left = (r.goal - r.s) * BASE_LEN, tight = r.goal >= 2 && left < 3.6 && left > 0 && this.ballTime(Math.round(r.goal)) < 0.8 && this.path?.hr !== undefined && !(this.path?.hr >= 0);
+    const left = (r.goal - r.s) * BASE_LEN, tight = r.goal >= 2 && left < 3.6 && left > 0 && this.ballTime(Math.round(r.goal)) < 0.8 && !(this.path?.hr >= 0);
     this.setAnim(r, tight || (r.anim === 'slide' && left > 0) ? 'slide' : r.scored ? 'cheer' : 'run'); this.placeRunner(r);
   }
   touchHome(r) { if (r.scored || r.tag) return; r.scored = true; this.runs.push({ r, t: this.t }); this.emit({ k: 'score', pid: r.pid }); this.setAnim(r, 'cheer'); }
@@ -380,7 +385,7 @@ export class Play {
     for (const r of this.live()) if (r.s !== r.start) { r.tag = true; r.goal = r.start; r.over = 0; }
   }
   out(r, how, f) {
-    if (r.out || this.outs >= 3) return; const force = how === '一壘刺殺' || how === '封殺' || (how === '觸殺' && r.start > 0 && !r.tag && r.s < r.start + 1 && this.forced(r)); r.out = true; this.outs++; this.setAnim(r, 'out');
+    if (r.out || this.outs >= 3) return; const force = how === '一壘刺殺' || how === '封殺' || (how === '觸殺' && r.start > 0 && !r.tag && r.s < r.start + 1 && this.forced(r)); r.out = true; r.outT = 0; this.outs++; if (r.anim !== 'slide') this.setAnim(r, 'out');
     this.log.outsBy.push({ pid: r.pid, how, pos: f?.pos, rp: r.rp, force, batterBefore1: r.start === 0 && r.s < 1, t: this.t }); this.emit({ k: 'out', pid: r.pid, how }); if (how !== '接殺') { const back = how === '回壘不及' || r.goal < r.s, b = back ? Math.max(1, Math.floor(r.s + 1e-6)) : Math.min(4, Math.floor(r.s + 1e-6) + 1); this.emit({ k: 'near', out: true, base: b, pid: r.pid, d: (Math.abs(b - r.s) * BASE_LEN) / Math.max(4, r.v || 0) }); }
   }
   checkOuts() {
@@ -391,8 +396,21 @@ export class Play {
       if (r.over > 0 || r.safe) continue;
       if (r.tag && h.heldT > 0.03) { const B = baseXZ(r.start); if (hyp(h.x - B.x, h.z - B.z) < 1.15) { this.out(r, '回壘不及', h); continue; } }
       if (!onBase && r.goal >= r.s && r.s < r.start + 1 && this.forced(r) && h.heldT > 0.02) { const b = r.start + 1, B = baseXZ(b); if (hyp(h.x - B.x, h.z - B.z) < 1.15 && !(r.start === 0 && this.log.caught)) { this.out(r, r.start === 0 ? '一壘刺殺' : '封殺', h); continue; } }
-      if (!onBase && h.heldT > 0.07 && hyp(h.x - r.x, h.z - r.z) < 0.95) { this.setAnim(h, 'tag'); this.out(r, '觸殺', h); }
+      if (!onBase && h.heldT > 0.07 && hyp(h.x - r.x, h.z - r.z) < 0.95) { this.setAnim(h, 'tag'); h.tagP = r.pid; h.rot = Math.atan2(r.x - h.x, r.z - h.z); h.busy = Math.max(h.busy, 0.34); this.out(r, '觸殺', h); }
     }
+  }
+  // 觸殺：跑者靠近時面向他、迎上半步，把手套裡的球伸過去；守壘的人不離開壘包太遠
+  tagStep(f) {
+    if (this.thrPend || f.heldT < 0.05 || f.lift > 0 || f.anim === 'dive' || (f.anim === 'tag' && f.at < 0.6)) { const q = f.anim === 'tag' && f.at < 0.6 && !this.thrPend; if (q) { const r = this.R.find(r => r.pid === f.tagP); if (r && hyp(r.x - f.x, r.z - f.z) > 0.2) f.rot = Math.atan2(r.x - f.x, r.z - f.z); } return q; }
+    let r = null, d = 3.4; if (this.outs < 3) for (const q of this.live()) {
+      const k = Math.round(q.s); if (q.safe || q.over > 0 || (Math.abs(q.s - k) < 1e-3 && (k > 0 || q.start === 0)) || Math.abs(q.goal - q.s) < 1e-3) continue;
+      const b = q.goal > q.s ? Math.ceil(q.s) : Math.floor(q.s), B = baseXZ(b), e = hyp(q.x - f.x, q.z - f.z); if (q.goal > q.s && q.s < q.start + 1 && this.forced(q) && hyp(B.x - f.x, B.z - f.z) < 1.5) continue; // 封殺踩壘就好
+      const near = hyp(B.x - f.x, B.z - f.z) < hyp(B.x - q.x, B.z - q.z) + 0.6; if (e < (near ? d : Math.min(d, 1.5))) { d = e; r = q; }
+    }
+    if (!r) { if (f.anim === 'tagset') this.setAnim(f, 'hold'); return false; }
+    f.tagP = r.pid; f.rot = Math.atan2(r.x - f.x, r.z - f.z); this.setAnim(f, 'tagset');
+    if (d > 0.8) { const v = Math.min(2.6 * DT, d - 0.8), nx = f.x + ((r.x - f.x) / d) * v, nz = f.z + ((r.z - f.z) / d) * v; let ok = true; for (let b = 0; b < 4; b++) { const B = baseXZ(b), a = hyp(f.x - B.x, f.z - B.z), c = hyp(nx - B.x, nz - B.z); if (a < 1.3 && c > 0.95 && c > a) ok = false; } if (ok) { f.x = nx; f.z = nz; } }
+    return true;
   }
   // 跑者剛踩到壘包，球就到了：給裁判比安全用
   nearSafe(h) {
@@ -457,6 +475,7 @@ export class Play {
     if (f.react > 0) { f.react -= DT; if (f.deco && f.react > 0.1 && f.react < 1.05 && this.ball.mode === 'free') { const dx = f.deco.x - f.x, dz = f.deco.z - f.z, d = hyp(dx, dz); if (d > 1) { f.x += (dx / d) * f.spd * 0.7 * DT; f.z += (dz / d) * f.spd * 0.7 * DT; f.rot = Math.atan2(dx, dz); this.setAnim(f, 'run'); } } if (f.react <= 0 && f.deco && this.ball.mode === 'free') { f.deco = null; this.assign(); } return; }
     if (f.diveT > 0) f.diveT -= DT;
     if (f.anim === 'dive' && f.at < 0.36 && f.dvx !== undefined) { f.x += f.dvx * DT * 0.8; f.z += f.dvz * DT * 0.8; if (f.busy > 0) f.busy -= DT; return; }
+    if (this.holder === f && this.tagStep(f)) { if (f.busy > 0) f.busy -= DT; return; }
     if (f.busy > 0) { f.busy -= DT; return; }
     if (this.thrPend && this.holder === f) return;
     let tx = f.x, tz = f.z, lookBall = true;
