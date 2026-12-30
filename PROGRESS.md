@@ -22,3 +22,4 @@
 - [x] 1.8.2（2026-12-29）：手機直拿自動轉橫（screen.js，樣式的 vw/vh 由 vite.config.js 換成變數）、手機鏡頭與按鈕重排（hud.css 的 max-height:560px）、球種清單不再閃（.pit.off）
 - [x] 1.8.3（2026-12-30）：應援不中斷與各隊風格（cheers.js）、人聲（voice.js、tools/voice）、自己的音樂（mysongs.js）、觸殺動作（play.js 的 tagStep）、自動更新（update.js、sw.js）
 - [x] 1.8.4（2026-12-30）：手機聲音恢復（audio.js 的 wake、rebuild）、橫向提示與系統轉橫（touch.js 的 turn、wide）、舊版頁面自動換新（sw.js）
+- [x] 1.8.5（2026-12-30）：手機介面依寬高與瀏海縮放（hud.js 的 size、src/ui/phone.css）、按鈕聲與背景音樂（audio.js 的 press、bgm）、球衣與球場貼圖升級（characters.js、stadium.js、realm-ground.js）、慶祝與全壘打後的站位
