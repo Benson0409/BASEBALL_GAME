@@ -46,3 +46,6 @@
 @media (max-height:560px) { .touch .mk-side { gap:6px; } .touch .mk-name { font-size:16px; line-height:1.2; } .touch .mk-score { grid-auto-flow:column; gap:10px; } .touch .mk-score .mn-meter { gap:5px; grid-template-columns:2em minmax(12px,1fr) 1.5em; } .touch .mk-stage { min-height:96px; max-height:calc(100vh/var(--mz,1) - 306px); } .touch .mk-grid { grid-template-columns:minmax(170px,240px) minmax(0,1fr); } .touch .mk-panel { gap:9px; } }
 @media (max-width:680px) and (max-height:560px) { .touch .mn-star-meta { grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; } .touch .mn-star-meta > :is(:nth-child(1),:nth-child(2)) { grid-column:span 3; } .touch .mn-star-meta > :nth-child(n+3) { grid-column:span 2; } }
 @media (min-height:561px) { .touch .mn-root :is(.mn-button.mn-slot,.mn-roster-heading .mn-button) { min-height:calc(38px/var(--mz,1)); } }
+/* 投手與打者的名牌：摺疊機、小平板寬度不夠時，熱區先收起來，名字再縮短，兩塊之間一定留空 */
+@media (min-height:561px) { .touch .pl { max-width:calc((100vw/var(--z) - 324px)/2); box-sizing:border-box; } .touch .pl .inf { min-width:0; } .touch .pl .inf :is(b,p,em) { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } }
+@media (min-height:561px) and (max-width:900px) { .touch .pl .hz { display:none; } }
