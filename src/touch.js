@@ -23,7 +23,7 @@ export class Touch {
     const e = document.createElement('div'), ios = /iPhone|iPad|iPod/.test(navigator.userAgent), can = !!(document.documentElement.requestFullscreen && screen.orientation?.lock); let done = false; e.className = 'rot'; e.hidden = true;
     e.innerHTML = `<i></i><h2>把手機打橫</h2><p>橫著玩畫面最大，也比較好操作</p><p class="how">${ios ? '轉了沒反應？<br>打開控制中心，關掉「直向鎖定」' : '轉了沒反應？<br>下拉通知列，打開「自動旋轉」'}</p><button type="button">${can ? '轉成橫向' : '先直接玩'}</button>`;
     const show = () => { e.hidden = done || !this.on || this.g.active || innerWidth >= innerHeight; }; this.turnUp = show;
-    e.querySelector('button').addEventListener('click', () => { done = true; show(); }); addEventListener('resize', show); document.documentElement.append(e); show();
+    e.querySelector('button').addEventListener('click', () => { done = true; show(); }); addEventListener('resize', show); addEventListener('resize', () => { this.k = ''; }); // 畫面大小變了，準星回到好球帶中央 document.documentElement.append(e); show();
   }
   // 主畫面的安裝提示：裝成 App 才會真正全螢幕
   install() {

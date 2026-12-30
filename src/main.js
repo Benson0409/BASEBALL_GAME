@@ -2,6 +2,7 @@ import './screen.js';
 import data from './data/teams.json';
 import { initSignatures } from './engine/signature.js';
 import { View } from './render/view.js'; import { STADIUM_THEMES } from './render/stadium.js'; import { Hud } from './ui/hud.js'; import { Game } from './game.js'; import { loadSettings } from './ui/settings.js'; import { createMenus } from './ui/menus.js'; import { portrait } from './render/portrait.js'; import { audio } from './audio.js'; import { Touch } from './touch.js'; import * as update from './update.js';
+import './ui/phone.css'; // 要在其他樣式之後載入
 const $ = id => document.getElementById(id); let view;
 try { view = new View($('stage')); } catch (e) { // 沒有 3D 繪圖功能時說明原因，不留空白畫面
   const p = document.createElement('p'); p.id = 'no3d'; p.style.cssText = 'position:fixed;inset:0;margin:auto;width:min(620px,86%);height:max-content;color:#f8edcf;font:700 20px/1.8 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; p.textContent = '這台裝置目前無法顯示 3D 畫面，所以遊戲開不起來。請在瀏覽器設定裡開啟「硬體加速」（或「圖形加速」），更新顯示卡驅動程式後再試一次，或換一台裝置。'; document.body.append(p); throw e;
