@@ -6,7 +6,7 @@ let ac, dst, sum, master, mus, duckG, mvol = 0.8, crowdG, crowdF, noiseBuf, vol 
 const gain = (v, to) => { const g = ac.createGain(); g.gain.value = v; g.connect(to); return g; };
 const comp = (th, knee, ratio, atk, rel) => { const c = ac.createDynamicsCompressor(); for (const [k, v] of Object.entries({ threshold: th, knee, ratio, attack: atk, release: rel })) c[k].value = v; return c; };
 function init() {
-  if (ac) return; ac = new (window.AudioContext || window.webkitAudioContext)(); const soft0 = ac.createWaveShaper(); soft0.curve = Float32Array.from({ length: 2049 }, (_, i) => { const x = (i / 1024 - 1) * 2, a = Math.abs(x); return Math.sign(x) * (a < 0.7 ? a : 0.7 + 0.28 * Math.tanh((a - 0.7) / 0.28)); }); soft0.connect(ac.destination); master = gain(vol, gain(0.5, soft0)); // 最後一關柔和收住峰值，開到最大聲也不破音
+  if (ac) return; try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* 只有 iPhone 有：側邊切到靜音時也照樣出聲 */ } ac = new (window.AudioContext || window.webkitAudioContext)(); const me = ac; ac.onstatechange = () => { if (ac === me) wake(); }; const soft0 = ac.createWaveShaper(); soft0.curve = Float32Array.from({ length: 2049 }, (_, i) => { const x = (i / 1024 - 1) * 2, a = Math.abs(x); return Math.sign(x) * (a < 0.7 ? a : 0.7 + 0.28 * Math.tanh((a - 0.7) / 0.28)); }); soft0.connect(ac.destination); master = gain(vol, gain(0.5, soft0)); // 最後一關柔和收住峰值，開到最大聲也不破音
  
   const limit = comp(-5, 0, 20, 0.002, 0.09), glue = comp(-18, 14, 2.4, 0.012, 0.22), mid = gain(0.56, limit); limit.connect(gain(1.2, master)); glue.connect(mid); sum = gain(1, glue); // 兩段壓縮都會自動補大音量，這裡扣回來
   for (const [k, v] of Object.entries({ foley: 0.8, sting: 1.15, ui: 0.75, vox: 1 })) bus[k] = gain(v, sum); bus.hits = gain(1.15, limit); /* 擊球與接球不經過整體壓縮，才會清脆 */ const soft = ac.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 5200; soft.connect(sum); bus.heavy = gain(0.46, soft); // 爆炸軌削掉刺耳的高頻
@@ -105,6 +105,13 @@ function stopBand(k = 0.32) { if (band) held = { key: band.key, n: Math.ceil(ban
 let bandLv = 1; const BV = 0.42;
 function stopSong() { lane.song = null; if (!song) return; const s = song; song = null; fade(s, ac.currentTime, 0.08); setTimeout(() => s.disconnect(), 600); }
 let lvl = 0;
+// 手機的聲音會被來電、鎖屏、切換 App 暫停，回來時要重新開啟，而且常常要等玩家碰一下螢幕才准。
+// 狀態可能是 suspended，也可能是 iPhone 特有的 interrupted；偶爾還會顯示播放中、時間卻不走（frozen）
+let seenT = 0, seenAt = 0, frozen = 0;
+const hidden = () => typeof document !== 'undefined' && document.hidden;
+function wake() { if (ac && !hidden() && ac.state !== 'running' && ac.state !== 'closed') ac.resume()?.catch?.(() => {}); }
+function rebuild() { const old = ac; ac = null; ant = amb = band = thm = pre = song = null; for (const o of [lane, last]) for (const k of Object.keys(o)) delete o[k]; duckEnd = seenT = seenAt = frozen = 0; try { old.close()?.catch?.(() => {}); } catch { /* 已經關閉 */ } init(); }
+function watch() { const T = performance.now(); if (hidden() || ac.state !== 'running' || ac.currentTime !== seenT) { seenT = ac.currentTime; seenAt = T; frozen = 0; } else if (T - seenAt > 1500) frozen = 1; }
 const SILENT = typeof location !== 'undefined' && /[?&]mute\b/.test(location.search); // 測試用：網址加 ?mute 就完全不出聲
 export const audio = {
   // 打席應援曲；key 變了就換一首，lv 是音量（球打出去後繼續演奏，只是小聲一點）
@@ -121,7 +128,7 @@ export const audio = {
   // 名鑑試聽：再按一次停止，播完一遍自動停
   preview(p) { if (SILENT || !ac) return false; const same = pre?.id === p?.id; stop(pre); pre = null; if (!p || same) return false; pre = song4(p, 0.6); return true; }, get previewing() { return pre?.id || null; }, songStyle: p => { const s = compose(p); return own.name(p) ? `自己的音樂：${own.name(p)}` : `${songStyle(s)}　每分鐘 ${s.bpm} 拍`; }, own,
   stopSong, context: () => (SILENT ? null : ac),
-  unlock() { if (SILENT) return; init(); if (ac.state === 'suspended') ac.resume(); }, play(n, a, wait) { if (!ac || ac.state !== 'running' || !S[n]) return; try { cue(n, a, wait); } catch { /* 音效失敗不影響遊戲 */ } },
+  unlock() { if (SILENT) return; if (ac && (frozen || ac.state === 'closed')) rebuild(); else init(); wake(); }, play(n, a, wait) { if (!ac || ac.state !== 'running' || !S[n]) return; try { cue(n, a, wait); } catch { /* 音效失敗不影響遊戲 */ } },
   setMusic(v) { mvol = v; if (mus) mus.gain.value = v / 0.8; }, setVolume(v) { vol = v; if (master) master.gain.value = v; }, get volume() { return vol; }, cheer(x) { lvl = Math.max(lvl, Math.min(1, x)); if (x >= 0.65) this.play('roar', Math.min(1.25, x)); },
-  update(dt, base) { if (!ac) return; if (ac.state === 'running') { if (ant) run(ant); if (pre) { run(pre); if (pre.n >= pre.len + 1) { stop(pre); pre = null; } } if (themeOn && !thm) thm = start(0.36, THEME, THEME.len, themeStep); if (thm) { if (thm.off !== !!pre) { thm.off = !!pre; thm.g.gain.setTargetAtTime(pre ? 0.0001 : 0.36, now() + (pre ? 0 : 0.2), 0.12); }; run(thm); } } lvl *= Math.exp(-0.55 * dt); crowdG.gain.setTargetAtTime(base * 1.7 + lvl * 0.34, now(), lvl > 0.6 ? 0.16 : 0.25); crowdF.frequency.setTargetAtTime(1500 + lvl * 2600, now(), 0.2); }, mute(on) { if (ac) on ? ac.suspend() : ac.resume(); },
+  update(dt, base) { if (!ac) return; watch(); if (ac.state === 'running') { if (ant) run(ant); if (pre) { run(pre); if (pre.n >= pre.len + 1) { stop(pre); pre = null; } } if (themeOn && !thm) thm = start(0.36, THEME, THEME.len, themeStep); if (thm) { if (thm.off !== !!pre) { thm.off = !!pre; thm.g.gain.setTargetAtTime(pre ? 0.0001 : 0.36, now() + (pre ? 0 : 0.2), 0.12); }; run(thm); } } lvl *= Math.exp(-0.55 * dt); crowdG.gain.setTargetAtTime(base * 1.7 + lvl * 0.34, now(), lvl > 0.6 ? 0.16 : 0.25); crowdF.frequency.setTargetAtTime(1500 + lvl * 2600, now(), 0.2); }, mute(on) { if (!ac) return; if (on) ac.suspend()?.catch?.(() => {}); else { seenAt = performance.now(); wake(); } },
 };

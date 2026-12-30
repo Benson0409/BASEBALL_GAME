@@ -15,7 +15,8 @@ function begin(c) { cfg = c; view.snap(0.45, 0.35); menus.hide(); game.start(c);
 const loadBgm = () => game.set.bgm !== '';
 const touch = new Touch(game, hud, view);
 function end(r) { if (!r) { menus.showTitle(); return; } menus.showResult({ ...r, onRematch: () => begin(cfg), onMenu: () => menus.showTitle() }); }
-game.applySet(); view.setStadium('classic', demo, demo2); menus.showTitle(); update.start(() => !game.active && !!document.querySelector('.mn-title')); addEventListener('pointerdown', () => audio.unlock(), { once: true });
+game.applySet(); view.setStadium('classic', demo, demo2); menus.showTitle(); update.start(() => !game.active && !!document.querySelector('.mn-title')); for (const k of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(k, () => audio.unlock(), { capture: true, passive: true }); // 手機要手指離開螢幕才准出聲，而且隨時可能被系統暫停，所以每次都確認
+for (const k of ['pageshow', 'focus']) addEventListener(k, () => audio.mute(document.hidden));
 const idle = { b: { x: 0, y: -5, z: 0 }, hold: null, e: [] };
 let fpsN = 0, fpsT = 0; const fpsEl = document.createElement('div'); fpsEl.id = 'fps'; fpsEl.hidden = true; document.body.append(fpsEl);
 function showFps(t) { fpsN++; if (t - fpsT < 500) return; const on = !!game.set.showFps; fpsEl.hidden = !on; if (on) fpsEl.textContent = `${Math.round((fpsN * 1000) / (t - fpsT))} 幀`; fpsN = 0; fpsT = t; }
