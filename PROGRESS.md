@@ -23,3 +23,4 @@
 - [x] 1.8.3（2026-12-30）：應援不中斷與各隊風格（cheers.js）、人聲（voice.js、tools/voice）、自己的音樂（mysongs.js）、觸殺動作（play.js 的 tagStep）、自動更新（update.js、sw.js）
 - [x] 1.8.4（2026-12-30）：手機聲音恢復（audio.js 的 wake、rebuild）、橫向提示與系統轉橫（touch.js 的 turn、wide）、舊版頁面自動換新（sw.js）
 - [x] 1.8.5（2026-12-30）：手機介面依寬高與瀏海縮放（hud.js 的 size、src/ui/phone.css）、按鈕聲與背景音樂（audio.js 的 press、bgm）、球衣與球場貼圖升級（characters.js、stadium.js、realm-ground.js）、慶祝與全壘打後的站位
+- [x] 1.9.0（2026-12-30）：自製球員與球隊（src/ui/mine.js、maker.js）、球威影響打擊、臉型依本人調整、手臂關節範圍（characters.js 的 arm、scripts/check-arm.mjs）、頭髮鬍子眼鏡貼合（body.js 的 hangMesh、ropeMesh、bagMesh）
