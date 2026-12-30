@@ -4,11 +4,11 @@ import { vp, pt, fit, rectOf } from './screen.js';
 const GAIN = 1.45;
 export class Touch {
   constructor(game, hud, view) {
-    this.g = game; this.h = hud; this.v = view; this.on = false; this.id = null; this.tip = document.createElement('div'); this.tip.className = 'thint'; this.tip.hidden = true; document.body.append(this.tip); this.install();
+    this.g = game; this.h = hud; this.v = view; this.on = false; this.id = null; this.tip = document.createElement('div'); this.tip.className = 'thint'; this.tip.hidden = true; document.body.append(this.tip); this.install(); this.turn();
     if (matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointer:fine)').matches) this.enable(); addEventListener('touchstart', () => this.enable(), { once: true, passive: true, capture: true });
     const o = { passive: false }; for (const k of ['touchstart', 'touchmove', 'touchend']) addEventListener(k, e => this.slide(e), o); addEventListener('touchstart', e => this.down(e), o); addEventListener('touchmove', e => this.move(e), o); addEventListener('click', e => { if (this.on && !e.target.closest?.('input,.inst')) this.wide(); }); document.addEventListener('visibilitychange', () => { if (!document.hidden) { this.tried = false; if (this.on) this.lock(); } }); for (const k of ['touchend', 'touchcancel']) addEventListener(k, e => this.up(e), o);
   }
-  enable() { if (this.on) return; this.on = true; this.g.phone = true; document.documentElement.classList.add('touch'); fit(); this.lock(); if (vp.rot) dispatchEvent(new Event('resize')); this.v.phone = Math.min(vp.w, vp.h) < 560; this.h.size(); this.v.q = null; this.v.setQuality(this.g.set.gfx); this.h.c = {}; }
+  enable() { if (this.on) return; this.on = true; this.g.phone = true; document.documentElement.classList.add('touch'); fit(); this.turnUp?.(); this.lock(); if (vp.rot) dispatchEvent(new Event('resize')); this.v.phone = Math.min(vp.w, vp.h) < 560; this.h.size(); this.v.q = null; this.v.setQuality(this.g.set.gfx); this.h.c = {}; }
   // 請系統轉成橫向，狀態列才會一起轉。只有全螢幕或已安裝時系統才答應；iPhone 不支援，改由 screen.js 轉畫面
   async lock() { try { if (!screen.orientation?.lock) return false; await screen.orientation.lock('landscape'); return true; } catch { return false; } }
   // 點第一下就試，選單裡也算。每次打開只試一次：玩家自己離開全螢幕後不再強迫，切出去再回來才重試
@@ -17,6 +17,13 @@ export class Touch {
     if (d.fullscreenElement || !e.requestFullscreen) { await this.lock(); return; }
     if (matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches && innerWidth > innerHeight) return; // 已安裝且系統已是橫向
     try { await e.requestFullscreen({ navigationUI: 'hide' }); await this.lock(); } catch { /* 不支援 */ }
+  }
+  // 直拿打開時的橫向提示。放在 body 外面，才不會跟著畫面轉 90 度；真的轉橫或按下按鈕就收起來，比賽中不出現
+  turn() {
+    const e = document.createElement('div'), ios = /iPhone|iPad|iPod/.test(navigator.userAgent), can = !!(document.documentElement.requestFullscreen && screen.orientation?.lock); let done = false; e.className = 'rot'; e.hidden = true;
+    e.innerHTML = `<i></i><h2>把手機打橫</h2><p>橫著玩畫面最大，也比較好操作</p><p class="how">${ios ? '轉了沒反應？<br>打開控制中心，關掉「直向鎖定」' : '轉了沒反應？<br>下拉通知列，打開「自動旋轉」'}</p><button type="button">${can ? '轉成橫向' : '先直接玩'}</button>`;
+    const show = () => { e.hidden = done || !this.on || this.g.active || innerWidth >= innerHeight; }; this.turnUp = show;
+    e.querySelector('button').addEventListener('click', () => { done = true; show(); }); addEventListener('resize', show); document.documentElement.append(e); show();
   }
   // 主畫面的安裝提示：裝成 App 才會真正全螢幕
   install() {
