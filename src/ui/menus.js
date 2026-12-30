@@ -1,16 +1,19 @@
 import './menus.css';
 import { SKILLS } from '../engine/skills.js';
 import { ICON } from './skill-icons.js';
-import { signature, isMage } from '../engine/signature.js';
+import { signature, isMage, forget } from '../engine/signature.js';
 import { settingsHTML } from './settings.js';
 import { picker, closePicker } from './picker.js';
 import { WX_CHOICES } from '../engine/weather.js';
-import { allStarLineup, autoAllStar, autoLineup, validateLineup } from './lineup.js';
+import { allStarLineup, autoAllStar, autoLineup, fixTwin, validateLineup } from './lineup.js';
+import * as mine from './mine.js';
+import { createMaker } from './maker.js';
 
 const storageKey = 'bb.allstar.v1';
 const leagues = [['CPBL', '中職'], ['NPB', '日職'], ['MLB', '美職'], ['STAR', '明星賽'], ['CPBL2', '中職二軍'], ['NPB2', '日職二軍'], ['AAA', '美職 3A']];
 const starLeague = 'STAR'; // 明星隊的球員都在原球隊裡，名鑑與組隊時不重複列出
 const customLeague = 'ALLSTAR';
+const mineLeague = 'MINE'; // 自製球員
 const positionNames = {
   P: '投手', C: '捕手', '1B': '一壘手', '2B': '二壘手', '3B': '三壘手',
   SS: '游擊手', LF: '左外野手', CF: '中外野手', RF: '右外野手', DH: '指定打擊',
@@ -30,7 +33,7 @@ const playerPageSize = 8;
 const isPitcher = player => player?.pos === 'P' || Boolean(player?.p);
 const fieldable = (player, pos) => !isPitcher(player) &&
   (pos === 'DH' || player.pos === pos || player.alt?.includes(pos));
-const leagueName = id => id === customLeague ? '我的全明星隊' : leagues.find(([value]) => value === id)?.[1];
+const leagueName = id => id === customLeague ? '我的球隊' : id === mineLeague ? '自由球員' : leagues.find(([value]) => value === id)?.[1];
 const readColor = (color, fallback) => {
   if (/^#[\da-f]{6}$/i.test(color)) return color;
   if (/^#[\da-f]{3}$/i.test(color)) return '#' + [...color.slice(1)].map(char => char + char).join('');
@@ -107,8 +110,8 @@ function playerRole(player) {
 }
 
 let portraitFn = null;
-function portraitImg(player, team, className) {
-  const url = player && team?.colors ? portraitFn?.(player, team) : '';
+function portraitImg(player, team, className, options) {
+  const url = player && team?.colors ? portraitFn?.(player, team, options) : '';
   if (!url) return null;
   const img = el('img', className); img.src = url; img.alt = ''; return img;
 }
@@ -199,7 +202,7 @@ function playerBrowser(entries, teams, onPick, { getPickState, label = '球員�
   }
 
   const filters = el('div', 'mn-filters', field('搜尋', search),
-    field('聯盟', select([['', '全部聯盟'], ...leagues.filter(([id]) => id !== starLeague)], league, value => {
+    field('聯盟', select([['', '全部聯盟'], ...(entries.some(e => e.player.mine) ? [[mineLeague, '自製球員']] : []), ...leagues.filter(([id]) => id !== starLeague)], league, value => {
       league = value;
       teamId = '';
       page = 0;
@@ -220,7 +223,7 @@ function playerBrowser(entries, teams, onPick, { getPickState, label = '球員�
   function refresh(restore) {
     const ability = player => (skill === 'ovr' ? player.ovr : player.r?.[skill] ?? player.p?.[skill]) ?? -1;
     const filtered = entries.filter(({ player, team, searchText }) =>
-      (!query || searchText.includes(query)) && (!league || league === team.league) &&
+      (!query || searchText.includes(query)) && (!league || league === team.league || (league === mineLeague && player.mine)) &&
       (teamId === '' || teamId === team.id) && (!pos || player.pos === pos || player.alt?.includes(pos)))
       .sort((a, b) => ability(b.player) - ability(a.player) || b.player.ovr - a.player.ovr);
     const pageCount = Math.max(1, Math.ceil(filtered.length / playerPageSize));
@@ -256,7 +259,7 @@ function playerBrowser(entries, teams, onPick, { getPickState, label = '球員�
   return { node: el('section', 'mn-player-browser', heading, filters, list, pages), refresh };
 }
 
-export function createMenus(rootEl, { teams = [], themes = [], onStart, playSound, onReplayStop, portrait, song, opts, badge } = {}) {
+export function createMenus(rootEl, { teams = [], themes = [], onStart, playSound, onReplayStop, portrait, song, opts, badge, looks } = {}) {
   songApi = song ?? null;
   portraitFn = portrait;
   const view = el('div', 'mn-root');
@@ -265,11 +268,22 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
 
   const available = Array.isArray(teams) ? teams : teams?.teams ?? [];
   const clubs = available.filter(team => team.league !== starLeague);
-  const entries = clubs.flatMap(team => team.players.map(player => ({
-    player, team, searchText: [player.name, player.en, player.num, team.name, team.short]
-      .filter(value => value != null).join(' ').normalize('NFKC').toLocaleLowerCase(),
-  })));
-  const playerById = new Map(entries.map(({ player }) => [player.id, player]));
+  let entries, playerById, pools;
+  let created = [];
+  let createdError = '';
+  // 自製球員有變動時，重新放進球隊並重建清單
+  function rebuild() {
+    const free = mine.attach(available, created, SKILLS);
+    const pool = { id: mineLeague, league: mineLeague, name: '自由球員', short: '自由球員', abbr: 'FA', colors: defaultColors, players: free };
+    pools = free.length ? [...clubs, pool] : clubs;
+    entries = pools.flatMap(team => team.players.map(player => ({
+      player, team, searchText: [player.name, player.en, player.num, team.name, team.short]
+        .filter(value => value != null).join(' ').normalize('NFKC').toLocaleLowerCase(),
+    })));
+    playerById = new Map(entries.map(({ player }) => [player.id, player]));
+  }
+  try { created = mine.read(); } catch { createdError = '目前無法讀取本機儲存的自製球員。'; }
+  rebuild();
   let saved = [];
   let storageError = '';
   const isRecord = value => value != null && typeof value === 'object' && !Array.isArray(value);
@@ -277,7 +291,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
   function readSaved() {
     const stored = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
     return !Array.isArray(stored) ? [] : stored.filter(team => isRecord(team) && team.id != null && Array.isArray(team.pids)).map(team => ({
-      ...team, name: String(team.name ?? '全明星隊'), abbr: String(team.abbr ?? 'AS'), colors: isRecord(team.colors) ? team.colors : {},
+      ...team, name: String(team.name ?? '我的球隊'), abbr: String(team.abbr ?? 'AS'), colors: isRecord(team.colors) ? team.colors : {},
       pids: team.pids.filter(pid => pid != null),
       order: team.order === undefined ? undefined : (Array.isArray(team.order) ? team.order : []).filter(item => isRecord(item) && item.pid != null && item.pos),
     }));
@@ -285,7 +299,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
   try {
     saved = readSaved();
   } catch {
-    storageError = '目前無法讀取本機儲存的全明星隊。';
+    storageError = '目前無法讀取本機儲存的球隊。';
   }
 
   const defaults = [available[0], available.find(team => team.league === available[0]?.league && team.id !== available[0]?.id) ?? available[1] ?? available[0]];
@@ -348,7 +362,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
     const nav = el('nav', 'mn-title-nav',
       button('快速比賽', () => { settings.skills = false; showQuick(); }, { className: 'mn-primary' }),
       button('特殊能力大亂鬥', () => { settings.skills = true; showQuick(); }, { className: 'mn-skill' }),
-      button('全明星隊', showSaved), button('球員名鑑', showCatalog), button('設定', showSettings), button('玩法說明', showHelp));
+      button('自製球員與球隊', () => showSaved()), button('球員名鑑', showCatalog), button('設定', showSettings), button('玩法說明', showHelp));
     nav.setAttribute('aria-label', '主選單');
     mount(el('section', 'mn-title', el('div', 'mn-title-content', title, nav), badge?.() || null));
   }
@@ -376,7 +390,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
         showLineups();
       } catch (error) { feedback.textContent = error.message; }
     }, { className: 'mn-primary' });
-    const leagueOptions = [...leagues.map(([id, name]) => [id, name, { note: `${available.filter(team => team.league === id).length} 隊` }]), [customLeague, '我的全明星隊', { note: saved.length ? `${saved.length} 隊` : '還沒建立' }]];
+    const leagueOptions = [...leagues.map(([id, name]) => [id, name, { note: `${available.filter(team => team.league === id).length} 隊` }]), [customLeague, '我的球隊', { note: saved.length ? `${saved.length} 隊` : '還沒建立' }]];
 
     function refreshTeam(side, focusKey) {
       const { selection, candidates, index, team } = resolveTeam(side);
@@ -403,7 +417,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
       const best = test => squad.filter(test).sort((a, b) => b.ovr - a.ovr)[0];
       const identity = el('div', 'mn-team-identity', left, portraitImg(best(isPitcher), team, 'mn-team-star mn-star-l'), portraitImg(best(player => !isPitcher(player)), team, 'mn-team-star mn-star-r'), el('div', '',
         el('strong', 'mn-team-abbr', team?.abbr ?? '—'),
-        el('h3', '', team?.name ?? (selection.league === customLeague ? '尚未儲存全明星隊' : '此聯盟暫無球隊'))), right);
+        el('h3', '', team?.name ?? (selection.league === customLeague ? '還沒建立球隊' : '此聯盟暫無球隊'))), right);
 
       const roster = team?.players ?? team?.pids?.map(pid => playerById.get(pid)).filter(Boolean) ?? [];
       const pitchers = roster.filter(isPitcher).sort((a, b) => b.ovr - a.ovr);
@@ -485,7 +499,8 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
       const startingPitcher = select(pitcherIds.map(pid => [pid, lineup.players[pid].name, { note: `${playerRole(lineup.players[pid])} ${lineup.players[pid].ovr}` }]), lineup.sp, pid => {
         lineup.bullpen = pitcherIds.filter(id => id !== pid);
         lineup.sp = pid;
-        check();
+        fixTwin(lineup.order, pid, lineup.players);
+        refresh();
       });
       let benchPid;
       const reserves = selected == null ? [] : lineup.bench.filter(pid => fieldable(lineup.players[pid], lineup.order[selected].pos));
@@ -543,47 +558,88 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
     }
   }
 
-  function showSaved() {
+  let hubTab = 'players';
+  function showSaved(tab = hubTab, note = '') {
+    hubTab = tab;
     try { saved = readSaved(); } catch { /* 沿用目前清單 */ }
+    const players = tab === 'players';
     const list = el('div', 'mn-saved-list');
-    const feedback = status(storageError);
+    const feedback = status(note || (players ? createdError : storageError));
     let pendingDelete;
+    const tabs = el('div', 'mn-segments mk-hub', ...[['players', `球員　${created.length}`], ['teams', `球隊　${saved.length}`]].map(([id, name]) =>
+      button(name, () => { showSaved(id); view.querySelector('.mk-hub [aria-pressed=true]')?.focus({ preventScroll: true }); }, { pressed: id === tab })));
+
+    const inTeams = id => saved.filter(team => team.pids.some(pid => pid === id || pid === `${id}p`)).map(team => team.name).join('、');
+    function row(item, identity, detail, onEdit, onDelete, focusId, control) {
+      const edit = button('編輯', onEdit, { accessible: `編輯${item.name}` });
+      const remove = button('刪除', () => { pendingDelete = item.id; refresh(item.id, 'cancel'); }, { accessible: `刪除${item.name}` });
+      const cancel = button('取消', () => { pendingDelete = undefined; refresh(item.id, 'remove'); });
+      const confirm = button('確認刪除', () => {
+        const error = onDelete();
+        if (error) { feedback.textContent = error; return; }
+        pendingDelete = undefined;
+        showSaved(tab, `已刪除${item.name}。`);
+        view.querySelector('.mn-footer .mn-primary')?.focus();
+      }, { className: 'mn-danger', accessible: `確認刪除${item.name}` });
+      const asking = pendingDelete === item.id;
+      return [el('article', 'mn-saved-row', identity, el('span', 'mn-muted', detail),
+        el('div', 'mn-saved-actions', ...(asking ? [el('span', '', players ? (inTeams(item.id) ? `「${inTeams(item.id)}」會少一人，確定刪除？` : '確定刪除這位球員？') : '確定刪除這支球隊？'), cancel, confirm] : [edit, remove]))),
+      item.id === focusId ? (control === 'cancel' ? cancel : remove) : null];
+    }
 
     function refresh(focusId, control) {
       let target;
-      list.replaceChildren(...saved.map(team => {
-        const row = tint(el('article', 'mn-saved-row'), team.colors);
-        const edit = button('編輯', () => showStarEditor(team), { accessible: `編輯${team.name}` });
-        const remove = button('刪除', () => {
-          pendingDelete = team.id;
-          refresh(team.id, 'cancel');
-        }, { accessible: `刪除${team.name}` });
-        const cancel = button('取消', () => {
-          pendingDelete = undefined;
-          refresh(team.id, 'remove');
-        });
-        const confirm = button('確認刪除', () => {
-          if (writeSaved(list => list.filter(item => item.id !== team.id))) {
-            pendingDelete = undefined;
-            refresh();
-            add.focus();
-            feedback.textContent = `已刪除${team.name}。`;
-          } else feedback.textContent = storageError;
-        }, { className: 'mn-danger', accessible: `確認刪除${team.name}` });
-        const actions = pendingDelete === team.id ? [el('span', '', '確定刪除這支球隊？'), cancel, confirm] : [edit, remove];
-        row.append(el('div', 'mn-saved-identity', el('strong', '', team.abbr), el('h2', '', team.name)),
-          el('span', 'mn-muted', `${team.pids.length} 人`), el('div', 'mn-saved-actions', ...actions));
-        if (team.id === focusId) target = control === 'cancel' ? cancel : remove;
-        return row;
-      }));
-      if (!saved.length) list.append(el('div', 'mn-empty mn-star-empty', el('h2', '', '組出你的夢幻隊'), el('p', '', '中職、日職、美職到二軍與 3A，2,765 名球員任你挑，也可以按「建立球隊」後用自動組隊先排好再微調。'), el('div', 'mn-star-line', ...[...leagues.map(([id]) => available.filter(team => team.league === id).flatMap(team => team.players.map(player => ({ player, team })))).flatMap(pool => pool.filter(e => !isPitcher(e.player)).sort((a, b) => b.player.ovr - a.player.ovr).slice(0, 2))].map(e => el('figure', '', portraitImg(e.player, e.team, ''), el('figcaption', '', e.player.name))))));
+      const rows = players ? created.map(item => {
+        const team = clubs.find(q => q.id === item.team);
+        const [shown] = mine.build(item, SKILLS);
+        const score = [item.kind !== 'p' && `打者 ${mine.ovrB(item.r)}`, item.kind !== 'b' && `投手 ${mine.ovrP(item.p)}`].filter(Boolean).join('　');
+        const node = row(item, el('div', 'mn-saved-identity', portraitImg(shown, team ?? { colors: defaultColors, abbr: 'NEW', league: 'CPBL' }, 'mk-thumb', { view: 'face' }),
+          el('div', '', el('h2', '', `${item.name}　#${item.num}`), el('p', 'mn-muted', team?.name ?? '自由球員，可放進我的球隊'))), score,
+        () => maker(item), () => saveCreated(q => q.filter(x => x.id !== item.id), item.id), focusId, control);
+        tint(node[0], team?.colors);
+        return node;
+      }) : saved.map(team => {
+        const node = row(team, el('div', 'mn-saved-identity', el('strong', '', team.abbr), el('h2', '', team.name)), `${team.pids.length} 人`,
+          () => showStarEditor(team), () => (writeSaved(q => q.filter(item => item.id !== team.id)) ? '' : storageError), focusId, control);
+        tint(node[0], team.colors);
+        return node;
+      });
+      list.replaceChildren(...rows.map(([node, focus]) => { target ??= focus; return node; }));
+      if (!rows.length) list.append(players ? el('div', 'mn-empty mn-star-empty', el('h2', '', '做出你自己的球員'), el('p', '', '打者、投手或二刀流都可以。能力、球種、長相和招式都能調，做好後加入任何一支球隊，或放進你自己的球隊。'))
+        : el('div', 'mn-empty mn-star-empty', el('h2', '', '成立自己的球隊'), el('p', '', '取隊名、選球衣顏色，再從 2,765 名球員和你的自製球員裡挑 25 人。可以先挑幾位喜歡的，其他位置按「補滿空位」。'), el('div', 'mn-star-line', ...[...leagues.map(([id]) => available.filter(team => team.league === id).flatMap(team => team.players.map(player => ({ player, team })))).flatMap(pool => pool.filter(e => !isPitcher(e.player)).sort((a, b) => b.player.ovr - a.player.ovr).slice(0, 2))].map(e => el('figure', '', portraitImg(e.player, e.team, ''), el('figcaption', '', e.player.name))))));
       target?.focus();
     }
 
-    const add = button('建立球隊', () => showStarEditor(), { className: 'mn-primary' });
+    const add = players ? button('製作球員', () => maker(mine.blank()), { className: 'mn-primary' }) : button('建立球隊', () => showStarEditor(), { className: 'mn-primary' });
     refresh();
-    screen('saved', '全明星隊', list, el('div', 'mn-footer-row', feedback, add));
+    screen('saved', '自製球員與球隊', el('div', '', tabs, list), el('div', 'mn-footer-row', feedback, el('div', 'mk-foot',
+      players && created.length ? button('建立球隊', () => showStarEditor()) : null, add)));
   }
+
+  // 寫入前先讀最新清單，避免蓋掉另一個分頁剛存的球員。成功時回傳空字串
+  function saveCreated(change, id) {
+    try {
+      let latest = created;
+      try { latest = mine.read(); } catch { /* 內容無法解析時以目前清單為準 */ }
+      const next = change(latest);
+      mine.write(next);
+      created = next;
+      createdError = '';
+      forget(id);
+      rebuild();
+      return '';
+    } catch {
+      return '無法寫入本機儲存空間，請確認瀏覽器允許此網站儲存資料。';
+    }
+  }
+
+  const maker = createMaker({ el, button, field, select, status, screen, bar, portrait, leagues: leagues.filter(([id]) => id !== starLeague), teams: clubs, names: positionNames, skills: SKILLS,
+    toneList: { ...pitchNames, ...(looks ?? { skin: [], hair: [] }) }, onBack: () => showSaved('players'),
+    onSave: player => {
+      const error = saveCreated(list => list.some(x => x.id === player.id) ? list.map(x => x.id === player.id ? player : x) : [...list, player], player.id);
+      if (!error) showSaved('players', `已儲存${player.name}。`);
+      return error;
+    } });
 
   function showStarEditor(team) {
     const slots = new Map();
@@ -640,7 +696,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
       feedback.textContent = `已清空${selected.label}。`;
       refreshRoster(selected.key);
     });
-    const browser = playerBrowser(entries, clubs, assignPlayer, {
+    const browser = playerBrowser(entries, pools, assignPlayer, {
       getPickState: ({ player }) => {
         if ([...slots.values()].includes(player.id)) return { text: '已入隊', disabled: true };
         if (!selected.accepts(player)) return { text: '守位不符', disabled: true };
@@ -685,8 +741,8 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
     }
 
     function saveTeam() {
-      const name = meta.name.trim();
-      const abbr = meta.abbr.trim();
+      const name = mine.plain(meta.name, 24);
+      const abbr = mine.plain(meta.abbr, 6);
       if (!name || !abbr) {
         feedback.textContent = '請填寫隊名與縮寫。';
         (name ? abbrInput : nameInput).focus();
@@ -708,7 +764,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
         return;
       }
       const put = list => list.some(item => item.id === id) ? list.map(item => item.id === id ? identity : item) : [...list, identity];
-      if (writeSaved(put)) showSaved();
+      if (writeSaved(put)) showSaved('teams');
       else feedback.textContent = storageError;
     }
 
@@ -731,25 +787,45 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
     });
     const auto = button('自動組隊', () => {
       try {
-        fillSlots(autoAllStar(clubs));
-        if (!meta.name) nameInput.value = meta.name = '全明星隊';
-        if (!meta.abbr) abbrInput.value = meta.abbr = 'AS';
+        fillSlots(autoAllStar(pools, { league: source || null }));
+        if (!meta.name) nameInput.value = meta.name = '我的球隊';
+        if (!meta.abbr) abbrInput.value = meta.abbr = 'MY';
         selected = rosterSlots[0];
         feedback.textContent = '已排好 25 人名單。';
         refreshRoster();
       } catch (error) { feedback.textContent = error.message; }
     });
+    // 保留已經挑好的人，只補空位
+    const fill = button('補滿空位', () => {
+      const used = new Set(slots.values());
+      const pool = entries.filter(({ player, team }) => player.mine || !source || team.league === source).map(({ player }) => player)
+        .sort((a, b) => Number(Boolean(b.mine)) - Number(Boolean(a.mine)) || b.ovr - a.ovr);
+      let count = 0;
+      for (const slot of rosterSlots) {
+        if (slots.has(slot.key)) continue;
+        const player = pool.find(item => !used.has(item.id) && slot.accepts(item) && !(item.mine && (slot.key.startsWith('bench') ||
+          (slot.key !== 'DH' && playerById.get(`${item.id}p`)?.p?.role === 'SP')))); // 二刀流先發投手只能兼任指定打擊
+        if (!player) continue;
+        slots.set(slot.key, player.id);
+        used.add(player.id);
+        count++;
+      }
+      feedback.textContent = count ? `已補上 ${count} 人。` : '沒有空位需要補。';
+      refreshRoster();
+    });
+    let source = '';
+    const sourceField = field('補人來源', select([['', '全部聯盟'], ...leagues.filter(([id]) => id !== starLeague)], '', value => { source = value; }));
     const body = el('div', 'mn-star-editor',
-      el('div', 'mn-star-meta', nameField, abbrField, ...colors, auto),
+      el('div', 'mn-star-meta', nameField, abbrField, ...colors, sourceField, fill, auto),
       el('div', 'mn-star-columns', el('section', 'mn-roster', el('div', 'mn-roster-heading', heading, removePlayer), roster), browser.node));
     refreshRoster();
-    screen('stars', team ? '編輯全明星隊' : '建立全明星隊', body, el('div', 'mn-footer-row', feedback, save), showSaved, '回全明星隊');
+    screen('stars', team ? '編輯球隊' : '建立球隊', body, el('div', 'mn-footer-row', feedback, save), () => showSaved('teams'), '回我的球隊');
   }
 
   function showCatalog() {
     let current = entries.reduce((best, entry) => !best || entry.player.ovr > best.player.ovr ? entry : best, null);
     const detail = el('div', 'mn-catalog-detail', playerCard(current));
-    const browser = playerBrowser(entries, clubs, (entry, button) => {
+    const browser = playerBrowser(entries, pools, (entry, button) => {
       sound();
       current = entry;
       detail.replaceChildren(playerCard(entry));
@@ -788,6 +864,8 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
         el('p', 'mn-help-note', '三振、安打、美技與得分都會累積氣勢。可在暫停選單關閉。')),
       group('特殊能力大亂鬥', el('ul', '', instruction(['空白鍵'], '跳出詢問時發動技能，也可以直接點'), instruction(['S'], '這次先不用，或等時間到'), instruction(['對決'], '打者和守備都放招時比力量，輸的招式無效'), instruction(['冷卻'], '用過的招要隔幾球才能再用'), instruction(['專屬'], '球員自己的技能，能力越高越強、冷卻越短'), instruction(['領域'], '整座球場變樣，影響接下來 4 位打者'), instruction(['魔法'], '戴巫師帽的魔法系球員專用，效果會持續好幾位打者')), button('看全部 45 招', () => showSkills(), { className: 'mn-quiet' })),
       Object.assign(group('手機', el('ul', '', instruction(['滑動'], '在畫面任何地方滑動來瞄準'), instruction(['點一下'], '點好球帶附近，準星直接移過去；集氣時點哪裡都算按下'), instruction(['右下按鈕'], '揮棒、投球、飛撲'), instruction(['放開就揮'], '在設定的「手機揮棒」開啟，單手就能打'), instruction(['左側滑動'], '手動守備時移動野手'))), { className: 'mn-help-group mn-help-phone' }),
+      group('自製球員與球隊', el('ul', '', instruction(['球員'], '能力、球種、長相、招式都能調，可加入任何球隊'), instruction(['二刀流'], '投球的比賽由他兼任指定打擊'), instruction(['球隊'], '自己取名選色，挑 25 人；空位可一鍵補滿'), instruction(['存檔'], '只存在這台裝置，清除瀏覽資料會一起消失'))),
+      group('球威', el('ul', '', instruction(['S', 'A', 'B', 'C', 'D'], '球種旁的等級。越高越難咬中，打到也飛不遠'), instruction(['體力'], '投手累了球威會下降'))),
       group('裁判與重播判決', el('ul', '', instruction(['空白鍵'], '壘上判決很接近時提出挑戰，看慢動作重播'), instruction(['S'], '接受判決'), instruction(['2 次'], '每隊每場的挑戰次數，改判成功不扣'))),
       group('天氣', el('ul', '', instruction(['風'], '右上角箭頭是風向，順風球飛得遠，逆風會被吹回來'), instruction(['雨', '雪'], '滾地球變慢、彈跳變低'), instruction(['室內'], '城市巨蛋與星光巨蛋不受天氣影響'))),
       group('賽前典禮', el('ul', '', instruction(['空白鍵'], '跳過這一段'), instruction(['V'], '直接開打'), instruction(['設定'], '在「演出」可改成只看對戰，或整個略過'))),

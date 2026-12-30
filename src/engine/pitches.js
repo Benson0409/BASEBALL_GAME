@@ -11,18 +11,22 @@ export const PITCH = {
   KN: { zh: '蝴蝶球', spd: 0.72, h: 0, v: -0.9, color: '#a7a34b' },
 };
 export const isFast = t => PITCH[t].spd > 0.92; // 速球類
+// 球威：這顆球的品質加上投手本身的球威。65 是一軍平均，88 以上是頂尖
+export const heftOf = (p, t) => Math.round(((p.pitches.find(q => q.t === t) || p.pitches[0]).q) * 0.55 + (p.stf ?? 60) * 0.45);
+export const heftG = h => Math.max(-1, Math.min(1.25, (h - 65) / 28)); // −1 很輕、0 平均、+1 很重
+export const heftRank = h => (h >= 84 ? 'S' : h >= 74 ? 'A' : h >= 64 ? 'B' : h >= 54 ? 'C' : 'D');
 export const ZONE = { x: 0.25, lo: 0.52, hi: 1.12, midY: 0.82 };
 export const inZone = (x, y) => Math.abs(x) <= ZONE.x && y >= ZONE.lo && y <= ZONE.hi;
 export const REL_Z = -16.5;
 
 // 建立投球軌跡。loc=進壘點，slow=時間放慢倍率
-export function makePitch({ type, velo, loc, lefty, q, slow, rng }) {
+export function makePitch({ type, velo, loc, lefty, q, slow, rng, heft = 65 }) {
   const P = PITCH[type], arm = lefty ? 1 : -1; // 右投手由捕手視角看在左側(-x)
-  const k = 0.75 + (q / 99) * 0.45;
+  const k = 0.6 + (q / 99) * 0.65, g = heftG(heft), kv = type === 'FF' ? 2.1 - k : k; // 好的四縫線速球下墜少，看起來往上竄；好的變化球位移大
   const feel = 140 + (velo - 140) * 1.4, T = (Math.abs(REL_Z) / ((feel / 3.6) * 0.93)) * slow; // 速差略為放大：速球更有壓迫感，變化球更慢
   return {
     type, velo, T, loc, q,
-    rel: { x: arm * 0.34, y: 1.86 }, bx: arm * P.h * k, by: P.v * k,
+    rel: { x: arm * 0.34, y: 1.86 }, bx: arm * P.h * k, by: P.v * kv, heft, g, life: isFast(type) ? Math.max(0, g) * 0.1 : 0,
     wob: type === 'KN' ? { a: 0.1, p: rng() * 6.28 } : null,
   };
 }
@@ -30,6 +34,7 @@ export function makePitch({ type, velo, loc, lefty, q, slow, rng }) {
 export function pitchPos(p, s, out = {}) {
   out.hide = false; if (p.warp && s < p.warp.b) { const w = p.warp, k = Math.min(s, w.a) / w.a, e = pitchPos({ ...p, warp: null }, w.a); out.x = p.rel.x + (w.x * 0.8 - p.rel.x) * k; out.y = p.rel.y + (e.y + 0.25 - p.rel.y) * k; out.z = REL_Z * (1 - Math.min(s, w.a)); out.hide = s >= w.a; return out; } // 迷路魔球：進傳送門後先消失
   if (p.ease && s < 1) s = Math.min(1, 1 - (1 - s) ** p.ease); // 差一點就到球：越靠近本壘越慢
+  if (p.life && s < 1) s -= p.life * s * (1 - s); // 球威好的速球，進壘前還會再往前竄
   out.x = p.rel.x + (p.loc.x - p.bx - p.rel.x) * s + p.bx * s * s;
   out.y = p.rel.y + (p.loc.y - p.by - p.rel.y) * s + p.by * s * s;
   out.z = REL_Z * (1 - s);

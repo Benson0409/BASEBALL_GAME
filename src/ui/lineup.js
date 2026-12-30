@@ -13,15 +13,16 @@ function canField(player, pos) {
 
 // Each bit represents a filled position. Descending updates let each player fill
 // at most one slot, while retaining the option to skip them altogether.
-function assignHitters(hitters, reserveCount = 0) {
+const twinId = id => (id.endsWith('p') ? id.slice(0, -1) : `${id}p`); // 二刀流的另一筆資料
+function assignHitters(hitters, reserveCount = 0, dhOnly = null) {
   const findCheapest = reserveCount > 0;
   const states = Array((reserveCount + 1) * (fullDefense + 1));
   states[0] = { score: 0 };
 
   for (const player of hitters) {
     const eligible = positions.reduce((mask, pos, index) =>
-      canField(player, pos) ? mask | (1 << index) : mask, 0);
-    const overall = rating(player);
+      canField(player, pos) && (player.id !== dhOnly || pos === 'DH') ? mask | (1 << index) : mask, 0);
+    const overall = rating(player) + (player.mine ? 60 : 0); // 自製球員優先先發
     const glove = player.r?.fld ?? 0;
     const arm = player.r?.arm ?? 0;
     const scores = positions.map(pos => findCheapest ? -overall :
@@ -90,7 +91,17 @@ function battingOrder(starters) {
   return order;
 }
 
+// 先發投手同時在打線裡時只能當指定打擊：能換就直接跟指定打擊對調
+export function fixTwin(order, sp, players) {
+  const own = order.find(entry => entry.pid === twinId(String(sp)));
+  const dh = order.find(entry => entry.pos === 'DH');
+  if (own && dh && own !== dh && canField(players[dh.pid], own.pos)) [own.pos, dh.pos] = [dh.pos, own.pos];
+}
+
 function buildLineup(team, roster, order, sp) {
+  const players = Object.fromEntries(roster.map(player => [player.id, player]));
+  fixTwin(order, sp, players);
+  const fielding = new Set(order.filter(({ pos }) => pos !== 'DH').map(({ pid }) => twinId(pid)));
   const startingIds = new Set(order.map(({ pid }) => pid));
   return {
     teamId: team.id ?? `allstar:${team.name}`,
@@ -99,28 +110,32 @@ function buildLineup(team, roster, order, sp) {
     colors: team.colors,
     order,
     sp,
-    bullpen: roster.filter(player => isPitcher(player) && player.id !== sp).sort(byRating).map(player => player.id),
-    bench: roster.filter(player => !isPitcher(player) && !startingIds.has(player.id)).sort(byRating).map(player => player.id),
-    players: Object.fromEntries(roster.map(player => [player.id, player])),
+    bullpen: roster.filter(player => isPitcher(player) && player.id !== sp && !fielding.has(player.id)).sort(byRating).map(player => player.id),
+    bench: roster.filter(player => !isPitcher(player) && !startingIds.has(player.id) && player.id !== twinId(String(sp))).sort(byRating).map(player => player.id),
+    players,
   };
 }
 
 function bestStarter(roster) {
   return roster.filter(isPitcher).sort((a, b) =>
+    Number(Boolean(b.mine && b.p.role === 'SP')) - Number(Boolean(a.mine && a.p.role === 'SP')) ||
     Number(b.p?.role === 'SP') - Number(a.p?.role === 'SP') || byRating(a, b) ||
     (b.p?.sta ?? 0) - (a.p?.sta ?? 0))[0]?.id;
 }
 
 export function autoLineup(team) {
   const roster = team.players;
-  const { starters } = assignHitters(roster.filter(player => !isPitcher(player)).sort(byRating));
-  return buildLineup(team, roster, battingOrder(starters), bestStarter(roster));
+  const hitters = roster.filter(player => !isPitcher(player)).sort(byRating);
+  const sp = bestStarter(roster);
+  const twin = hitters.find(player => player.id === twinId(String(sp)))?.id;
+  const { starters } = assignHitters(hitters, 0, twin);
+  return buildLineup(team, roster, battingOrder(starters), sp);
 }
 
 export function allStarLineup({ id, name, abbr, colors, pids, spPid, order }, playersById) {
   const roster = [...new Set(pids)].map(pid => playersById instanceof Map
     ? playersById.get(pid) : Object.hasOwn(playersById, pid) ? playersById[pid] : undefined);
-  if (roster.some(player => !player)) throw new Error('名單中有球員已不在目前的資料庫。');
+  if (roster.some(player => !player)) throw new Error('名單裡有球員已被刪除，請到「自製球員與球隊」編輯這支球隊補上。');
   const team = { id, name, abbr, colors, players: roster };
   if (!order) {
     const lineup = autoLineup(team);
@@ -163,6 +178,8 @@ export function validateLineup(lineup) {
   const missing = positions.filter(pos => !assigned.has(pos));
   if (missing.length) errors.push(`缺少守位 ${missing.join('、')}。`);
   checkPlayer(sp, '先發投手', isPitcher, '無法擔任先發投手');
+  const both = Array.isArray(order) && order.find(entry => entry && entry.pos !== 'DH' && entry.pid === twinId(String(sp)));
+  if (both && getPlayer(both.pid)) errors.push(`${getPlayer(both.pid).name}先發投球時只能擔任指定打擊。`);
   if (!Array.isArray(bullpen)) errors.push('缺少牛棚名單。');
   else bullpen.forEach(pid => checkPlayer(pid, '牛棚', isPitcher, '無法擔任牛棚投手'));
   if (!Array.isArray(bench)) errors.push('缺少板凳名單。');

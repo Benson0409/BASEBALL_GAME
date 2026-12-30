@@ -4,20 +4,24 @@ import { Character, lineW } from './characters.js';
 import { makeEnv } from './post.js';
 let r, scene, cam, key0, amb, rim; const cache = new Map();
 function init() { if (r) return; r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(360, 400, false); r.setClearColor(0, 0); scene = new THREE.Scene(); amb = new THREE.HemisphereLight('#ffffff', '#a3a08e', 1.9); scene.add(amb); const d = key0 = new THREE.DirectionalLight('#fff4dd', 2.3); d.position.set(3, 5, 6); scene.add(d); cam = new THREE.PerspectiveCamera(24, 0.9, 0.1, 30); scene.environment = makeEnv(r, '#c9e2f3', '#8a8468', false); }
-export function portrait(player, team, { pose = player.p ? 'pitcher' : 'batter', flip = false } = {}) {
-  const key = `${player.id}|${team.colors.p}${team.colors.s}|${pose}${flip}${!!team.isHome}`; if (cache.has(key)) return cache.get(key);
+const faceId = p => (p.mine ? `${p.id}${p.body}${p.num}${p.name}${p.bats}${p.throws}${p.seed}${p.mage}` : p.id); // 自製球員改過就重畫
+export function portrait(player, team, { pose = player.p ? 'pitcher' : 'batter', flip = false, view = '', key: own } = {}) {
+  const key = own || `${faceId(player)}|${view}|${team.colors.p}${team.colors.s}|${pose}${flip}${!!team.isHome}`; if (cache.has(key)) return cache.get(key);
   try {
-    init();
-    const c = new Character(player, { ...team, league: team.league }, { role: pose === 'batter' ? 'b' : 'f', home: !!team.isHome }); c.detail(true); const side = player.bats === 'L' ? 'L' : 'R', left = pose === 'batter' ? side === 'L' : player.throws === 'L';
-    c.group.rotation.y = pose === 'batter' ? (left ? 0.45 : -0.45) : left ? 0.25 : -0.25; if (flip) c.group.rotation.y *= -1; for (let i = 0; i < 2; i++) c.apply(pose === 'batter' ? { anim: 'stance', at: 0.4, batSide: side } : { anim: 'hold', at: 0 }); scene.add(c.group);
-    cam.position.set(0, 1.55, 5.6); cam.lookAt(0, 1.24, 0); r.render(scene, cam); const url = r.domElement.toDataURL('image/webp', 0.9); c.dispose(); if (cache.size > 160) cache.delete(cache.keys().next().value); cache.set(key, url); return url;
+    init(); const near = view === 'face' || view === 'side';
+    const c = new Character(player, { ...team, league: team.league }, { role: pose === 'batter' && !near ? 'b' : 'f', home: !!team.isHome }); c.detail(true); const side = player.bats === 'L' ? 'L' : 'R', left = pose === 'batter' ? side === 'L' : player.throws === 'L';
+    c.group.rotation.y = pose === 'batter' ? (left ? 0.45 : -0.45) : left ? 0.25 : -0.25; if (flip) c.group.rotation.y *= -1; for (let i = 0; i < 2; i++) c.apply(pose === 'batter' ? { anim: near ? 'stand' : 'stance', at: 0.4, batSide: side } : { anim: near ? 'stand' : 'hold', at: 0 }); scene.add(c.group);
+    if (near) { // 製作球員用的近照
+      c.group.rotation.y = view === 'side' ? -1.25 : -0.22; c.group.updateMatrixWorld(true); const P = c.bones[2].localToWorld(new THREE.Vector3(0, 0.2, 0)); cam.position.set(P.x * 0.6, P.y + 0.04, P.z + 2.15); cam.lookAt(P.x * 0.6, P.y - 0.02, P.z); lineW.value = 0.006;
+    } else if (view === 'body') { cam.position.set(0, 1.2, 5.1); cam.lookAt(0, 0.92, 0); } else { cam.position.set(0, 1.55, 5.6); cam.lookAt(0, 1.24, 0); }
+    r.render(scene, cam); lineW.value = 0.0095; const url = r.domElement.toDataURL('image/webp', 0.9); c.dispose(); if (cache.size > 160) cache.delete(cache.keys().next().value); cache.set(key, url); return url;
   } catch { return ''; }
 }
 
 // 大招特寫：怒吼的大頭，兩側打上技能顏色的光。回傳去背的畫布
 const heroes = new Map();
 export function hero(player, team, S, role = player.p ? 'f' : 'b', px = 1100, fierce = true) {
-  const key = [player.id, team.id, role, S.c, px, fierce, S.dir, S.far, !!team.isHome].join('|'); if (heroes.has(key)) return heroes.get(key);
+  const key = [faceId(player), team.id, role, S.c, px, fierce, S.dir, S.far, !!team.isHome].join('|'); if (heroes.has(key)) return heroes.get(key);
   try {
     init(); if (!rim) { rim = [new THREE.DirectionalLight('#fff', 0), new THREE.DirectionalLight('#fff', 0), new THREE.DirectionalLight('#fff', 0)]; rim[0].position.set(-4, 1.5, -2.2); rim[1].position.set(4, 0.5, -1.6); rim[2].position.set(0, -4, 2.5); scene.add(...rim); }
     const c = new Character(player, team, { role, home: !!team.isHome, fierce }), side = player.bats === 'L' ? 'L' : 'R'; for (let i = 0; i < 2; i++) c.apply(role === 'b' ? { anim: 'stance', at: 0.4, batSide: side } : { anim: 'hold', at: 0 });

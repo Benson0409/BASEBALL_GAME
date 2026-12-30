@@ -57,8 +57,12 @@ async function reproduce(menusURL, fixtureURL, selected) {
     return { frame, doc, errors, click, input, button, get match() { return match; } };
   }
 
+  function openTeams(view) {
+    view.click('自製球員與球隊');
+    [...view.doc.querySelectorAll('.mk-hub button')].find(b => b.textContent.startsWith('球隊')).click();
+  }
   function saveTeam(view, name) {
-    view.click('全明星隊');
+    openTeams(view);
     view.click('建立球隊');
     view.click('自動組隊');
     view.input('隊名', name);
@@ -67,18 +71,66 @@ async function reproduce(menusURL, fixtureURL, selected) {
   }
 
   const cases = {
+    async 'custom-player'() {
+      localStorage.removeItem('bb.mine.v1');
+      const view = await openMenu();
+      view.click('自製球員與球隊');
+      view.click('製作球員');
+      view.click('儲存球員');
+      check(view.doc.body.textContent.includes('請先幫球員取名字'), 'A nameless player must be refused');
+      view.input('名字', '二刀測試');
+      view.click('二刀流');
+      const pick = (label, text) => {
+        view.doc.querySelector(`.mn-select[aria-label^="${label}"]`).click();
+        [...view.doc.querySelectorAll('.mn-pick-item')].find(item => item.textContent.startsWith(text)).click();
+      };
+      pick('所屬', '中職');
+      for (const [page, preset] of [['打擊守備', '球星'], ['投球', '王牌']]) { view.click(page); view.click(preset); }
+      view.click('長相'); view.click('隨機長相'); view.click('技能');
+      view.click('儲存球員');
+      const [made] = JSON.parse(localStorage.getItem('bb.mine.v1'));
+      check(made.name === '二刀測試' && made.kind === 't' && made.team === 'team-0' && made.r.con === 88 && made.p.velo === 156, 'Saved player is wrong: ' + JSON.stringify(made));
+      localStorage.setItem('bb.mine.v1', JSON.stringify([made, null, { name: '壞資料', r: 5, p: { pitches: 'x' }, body: null }]));
+      const reload = await openMenu();
+      reload.click('自製球員與球隊');
+      check(reload.doc.querySelectorAll('.mn-saved-row').length === 2, 'Both players should be listed after a reload');
+      reload.click('回主選單');
+      reload.click('快速比賽');
+      reload.click('確認先發名單');
+      reload.click('開打');
+      const side = [reload.match.away, reload.match.home].find(team => team.players[made.id]);
+      check(side && side.sp === made.id + 'p' && side.order.find(e => e.pid === made.id)?.pos === 'DH', 'Two-way player should start on the mound and bat as DH');
+      openTeams(await openMenu());
+      const maker = await openMenu();
+      openTeams(maker);
+      maker.click('建立球隊');
+      maker.click('補滿空位');
+      maker.input('隊名', '自創隊');
+      maker.input('縮寫', 'ME');
+      maker.click('儲存球隊');
+      const team = readSaved().at(-1);
+      check(team.name === '自創隊' && team.pids.length === 25 && team.pids.includes(made.id), 'Own team should include the custom player');
+      maker.click('球員　2') ?? 0;
+      [...maker.doc.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === '刪除二刀測試').click();
+      maker.click('確認刪除');
+      check(JSON.parse(localStorage.getItem('bb.mine.v1')).length === 1, 'Delete failed');
+      openTeams(await openMenu());
+      check(!view.errors.length && !reload.errors.length && !maker.errors.length, 'Unexpected browser error ' + [view, reload, maker].flatMap(v => v.errors).join());
+      localStorage.clear();
+      return { created: made.name, starts: 'P + DH', ownTeam: team.pids.length };
+    },
     async 'menu-controls'() {
       localStorage.setItem(key, '{invalid json');
       const original = await openMenu();
-      original.click('全明星隊');
-      check(original.doc.body.textContent.includes('目前無法讀取本機儲存的全明星隊'), 'Invalid JSON was not handled');
+      openTeams(original);
+      check(original.doc.body.textContent.includes('目前無法讀取本機儲存的球隊'), 'Invalid JSON was not handled');
       original.click('回主選單');
       saveTeam(original, '鏡像對戰');
       original.click('回主選單');
       original.click('快速比賽');
       for (const side of ['客隊', '主隊']) {
         original.doc.querySelector(`.mn-select[aria-label^="${side}聯盟"]`).click();
-        [...original.doc.querySelectorAll('.mn-pick-item')].find(item => item.textContent.startsWith('我的全明星隊')).click();
+        [...original.doc.querySelectorAll('.mn-pick-item')].find(item => item.textContent.startsWith('我的球隊')).click();
       }
       original.click('確認先發名單');
       original.click('開打');
@@ -87,7 +139,7 @@ async function reproduce(menusURL, fixtureURL, selected) {
         away.order.every((entry, i) => entry.pid === home.order[i].pid), 'Both sides should get independent orders');
 
       const blocked = await openMenu({ blockStorage: true });
-      blocked.click('全明星隊');
+      openTeams(blocked);
       blocked.click('建立球隊');
       blocked.click('自動組隊');
       blocked.click('移除所選球員');
@@ -108,7 +160,7 @@ async function reproduce(menusURL, fixtureURL, selected) {
       saved[0].order[0] = null;
       localStorage.setItem(key, JSON.stringify(saved));
       const reload = await openMenu();
-      reload.click('全明星隊');
+      openTeams(reload);
       reload.click('編輯');
       check(reload.doc.querySelector('.mn-stars') && !reload.errors.length, 'Editor should open: ' + reload.errors.join());
       check(/不完整|缺少/.test(reload.doc.body.textContent), 'No repair hint');
@@ -132,7 +184,7 @@ async function reproduce(menusURL, fixtureURL, selected) {
   };
 
   try {
-    for (const name of selected.length ? selected : ['corrupt-order', 'stale-save', 'menu-controls']) {
+    for (const name of selected.length ? selected : ['corrupt-order', 'stale-save', 'menu-controls', 'custom-player']) {
       report.textContent += `${name} ${JSON.stringify(await cases[name]())}\n`;
     }
     report.dataset.status = 'reproduced';
@@ -143,7 +195,8 @@ async function reproduce(menusURL, fixtureURL, selected) {
 }
 
 const skillsURL = moduleURL(await read('../src/engine/skills.js'));
-const menusURL = moduleURL(menus.replace("import './menus.css';", '').replace('./picker.js', moduleURL((await read('../src/ui/picker.js')).replace('../screen.js', moduleURL(await read('../src/screen.js'))))).replace('./lineup.js', moduleURL(lineup)).replace('./settings.js', moduleURL(await read('../src/ui/settings.js'))).replace('../engine/weather.js', moduleURL(await read('../src/engine/weather.js'))).replace('../engine/skills.js', skillsURL).replace('./skill-icons.js', moduleURL(await read('../src/ui/skill-icons.js'))).replace('../engine/signature.js', moduleURL((await read('../src/engine/signature.js')).replace('./skills.js', skillsURL))));
+const mineURL = moduleURL(await read('../src/ui/mine.js'));
+const menusURL = moduleURL(menus.replace('./mine.js', mineURL).replace('./maker.js', moduleURL((await read('../src/ui/maker.js')).replace('./mine.js', mineURL))).replace("import './menus.css';", '').replace('./picker.js', moduleURL((await read('../src/ui/picker.js')).replace('../screen.js', moduleURL(await read('../src/screen.js'))))).replace('./lineup.js', moduleURL(lineup)).replace('./settings.js', moduleURL(await read('../src/ui/settings.js'))).replace('../engine/weather.js', moduleURL(await read('../src/engine/weather.js'))).replace('../engine/skills.js', skillsURL).replace('./skill-icons.js', moduleURL(await read('../src/ui/skill-icons.js'))).replace('../engine/signature.js', moduleURL((await read('../src/engine/signature.js')).replace('./skills.js', skillsURL))));
 const html = `<!doctype html><meta charset="utf-8"><output></output><script type="module">
 await (${reproduce})(${JSON.stringify(menusURL)}, ${JSON.stringify(moduleURL(fixture))}, ${JSON.stringify(process.argv.slice(2))});
 </script>`;
@@ -153,7 +206,7 @@ try {
   await writeFile(file, html);
   const run = spawnSync(browser, [
     '--headless', '--mute-audio', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--no-sandbox',
-    `--user-data-dir=${join(dir, 'profile')}`, '--virtual-time-budget=8000', '--dump-dom', pathToFileURL(file).href,
+    `--user-data-dir=${join(dir, 'profile')}`, '--virtual-time-budget=20000', '--dump-dom', pathToFileURL(file).href,
   ], { encoding: 'utf8', timeout: 25000, windowsHide: true, maxBuffer: 2_000_000 });
   assert.ifError(run.error);
   const result = run.stdout?.match(/<output[^>]*>[\s\S]*?<\/output>/)?.[0] ?? run.stderr;

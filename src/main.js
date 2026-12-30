@@ -1,7 +1,7 @@
 import './screen.js';
 import data from './data/teams.json';
 import { initSignatures } from './engine/signature.js';
-import { View } from './render/view.js'; import { STADIUM_THEMES } from './render/stadium.js'; import { Hud } from './ui/hud.js'; import { Game } from './game.js'; import { loadSettings } from './ui/settings.js'; import { createMenus } from './ui/menus.js'; import { portrait } from './render/portrait.js'; import { audio } from './audio.js'; import { Touch } from './touch.js'; import * as update from './update.js';
+import { View } from './render/view.js'; import { STADIUM_THEMES } from './render/stadium.js'; import { Hud } from './ui/hud.js'; import { Game } from './game.js'; import { loadSettings } from './ui/settings.js'; import { createMenus } from './ui/menus.js'; import { portrait } from './render/portrait.js'; import { LOOK_COLORS } from './render/characters.js'; import { audio } from './audio.js'; import { Touch } from './touch.js'; import * as update from './update.js';
 import './ui/phone.css'; // 要在其他樣式之後載入
 const $ = id => document.getElementById(id); let view;
 try { view = new View($('stage')); } catch (e) { // 沒有 3D 繪圖功能時說明原因，不留空白畫面
@@ -11,7 +11,7 @@ const hud = new Hud($('app'), (a, v) => game.act(a, v)); const game = new Game(v
 initSignatures(data.teams);
 for (const t of data.teams) for (const p of t.players) p.tid = t.id; // 應援風格依球隊決定
 { const by = new Map(data.teams.flatMap(t => t.players).map(p => [p.id, p])); for (const s of data.stars) data.teams.push({ ...s, players: s.refs.map(id => by.get(id)).filter(Boolean) }); } // 明星隊借用各隊的同一位球員
-const menus = createMenus($('menu'), { teams: data.teams, themes: STADIUM_THEMES, portrait, playSound: () => audio.unlock(), onReplayStop: () => game.active && game.endReplay(), onStart: c => begin(c), song: audio, badge: update.badge, opts: { get: () => game.set, put: (k, v) => game.setOpt(k, v) } });
+const menus = createMenus($('menu'), { teams: data.teams, themes: STADIUM_THEMES, portrait, looks: LOOK_COLORS, playSound: () => audio.unlock(), onReplayStop: () => game.active && game.endReplay(), onStart: c => begin(c), song: audio, badge: update.badge, opts: { get: () => game.set, put: (k, v) => game.setOpt(k, v) } });
 function begin(c) { cfg = c; view.snap(0.45, 0.35); menus.hide(); game.start(c); }
 const loadBgm = () => game.set.bgm !== '';
 const touch = new Touch(game, hud, view);

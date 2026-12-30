@@ -29,10 +29,22 @@ export const torsoMesh = (surf, na, nv) => loft((a, v) => surf(a, -0.04 + v * 0.
 export const tuckIn = y => 1 - sm((y + 0.03) / 0.09);
 // ---------- 頭（以頭骨為原點） ----------
 const HY = 0.215;
-export const headOf = ({ face = 0, chin = 0, fem = false }) => (a, y, off = 0) => {
+// g：量到的臉型（下顎寬 jw、下巴寬 cw、下巴長 cl、瘦削 hollow），單位是標準差
+export const headOf = ({ face = 0, chin = 0, fem = false, g = null }) => (a, y, off = 0) => {
   const sp = cl((y - HY) / 0.254, -1, 1), cp = Math.sqrt(Math.max(0, 1 - sp * sp)), sa = S(a), ca = C(a), fr = Math.max(0, ca), lo = sm((-sp - 0.34) / 0.4), ck = Math.exp(-(((sp + 0.42) / 0.3) ** 2));
-  let x = sa * cp * (0.267 + face * 0.009), z = ca * cp * 0.257, h = y; if (!fem) { z += lo * fr * fr * cp * 0.036; x += Math.sign(sa) * Math.abs(sa) * ck * (0.006 + Math.max(0, face) * 0.017); h -= lo * fr * (0.004 + Math.max(0, chin) * 0.018); } else if (face || chin) { x += Math.sign(sa) * Math.abs(sa) * ck * face * 0.009; h -= lo * fr * chin * 0.014; z += lo * fr * fr * cp * chin * 0.016; } if (ca < 0) z *= 1 - 0.16 * lo; return [x + sa * cp * off, h + sp * off, 0.005 + z + ca * cp * off];
+  let x = sa * cp * (0.267 + face * 0.009), z = ca * cp * 0.257, h = y;
+  if (g) { // 成人的臉：顴骨、下顎角、方下巴，臉頰往內收
+    const as = Math.abs(sa), t = -sp, jaw = Math.exp(-(((t - 0.6) / 0.24) ** 2)), bone = Math.exp(-(((t - 0.16) / 0.15) ** 2)), side = sm((as - 0.3) / 0.5), hol = Math.exp(-(((t - 0.4) / 0.17) ** 2)) * Math.exp(-(((as - 0.72) / 0.2) ** 2)) * (ca > 0 ? 1 : 0), box = sm((t - 0.66) / 0.24), f = cl(face, -0.4, 1);
+    x += sa * (jaw * (-0.006 + g.jw * 0.0068 + f * 0.012) + bone * 0.006 * (1 - f) - sm((t - 0.2) / 0.5) * 0.024 * (1 - Math.max(0, f))) + sa * box * cp * (0.026 + g.cw * 0.011) * side;
+    z += lo * fr * fr * cp * (0.046 + g.cl * 0.006) + bone * 0.004 * fr * as; h -= lo * (0.35 + 0.65 * fr) * (0.014 + g.cl * 0.0075);
+    const d = hol * (0.012 - f * 0.013) * (1 - g.hollow * -0.25); x -= sa * d * 0.8; z -= ca * d * 0.8;
+  } else if (!fem) { z += lo * fr * fr * cp * 0.036; x += Math.sign(sa) * Math.abs(sa) * ck * (0.006 + Math.max(0, face) * 0.017); h -= lo * fr * (0.004 + Math.max(0, chin) * 0.018); } else if (face || chin) { x += Math.sign(sa) * Math.abs(sa) * ck * face * 0.009; h -= lo * fr * chin * 0.014; z += lo * fr * fr * cp * chin * 0.016; } if (ca < 0) z *= 1 - 0.16 * lo; return [x + sa * cp * off, h + sp * off, 0.005 + z + ca * cp * off];
 };
+// 沿著臉部曲面的一條帶子（眉毛、嘴唇、八字鬍）：pts＝[角度, 高度, 半寬]，th 是厚度
+export function strip(surf, pts, off, th, n, ring = 8) {
+  const T = spline(pts.map((p, i) => [i, ...p])), N = pts.length - 1, V3 = (a, b, k = 1) => [(a[0] - b[0]) * k, (a[1] - b[1]) * k, (a[2] - b[2]) * k], nz = v => { const l = Math.hypot(...v) || 1; return v.map(q => q / l); };
+  return loft((q, v) => { const [, a, y, w] = T(v * N), c = surf(a, y, off), e = 0.004, k = Math.min(N, v * N + 0.02), k0 = Math.max(0, v * N - 0.02), A = T(k), B = T(k0), t = nz(V3(surf(A[1], A[2], off), surf(B[1], B[2], off))), o = nz(V3(surf(a, y, off + e), c)), u = nz([o[1] * t[2] - o[2] * t[1], o[2] * t[0] - o[0] * t[2], o[0] * t[1] - o[1] * t[0]]), m = Math.max(0.12, Math.min(1, w / 0.004)); return [0, 1, 2].map(i => c[i] + u[i] * C(q) * w + o[i] * S(q) * th * m); }, ring, n, surf(pts[0][0], pts[0][1], off), surf(pts[N][0], pts[N][1], off));
+}
 const lat = (v, y0, y1) => { const q = y => Math.asin(cl((y - HY) / 0.254, -1, 1)), a = q(y0), b = q(y1); return HY + S(a + (b - a) * v) * 0.254; };
 export const headMesh = (surf, na, nv) => loft((a, v) => surf(a, lat(v, -0.036, 0.466)), na, nv, surf(0, -0.039), surf(0, 0.469));
 // 邊界表 [[離正前方的角度, 高度]…]，左右對稱

@@ -23,20 +23,21 @@ const WEIGHT = {
 // 魔法系球員約每七位一位，會放長效魔法；能力突出的球員有機會拿到領域
 Object.assign(WEIGHT, { mp: () => ({ doll: 4, regen: 4, seal: 3 }), mb: () => ({ bless: 4, wind: 3, cat: 4 }), mf: () => ({ golem: 1 }), dp: () => ({ lava: 1, sea: 1, market: 1 }), db: () => ({ space: 1, candy: 1, thunder: 1 }), df: () => ({ forest: 1, ice: 1 }) });
 const MG = new Set(), mh = p => hash(p.id + 'mage');
-export const isMage = pl => !!pl && (MG.has(pl.id) || mh(pl) % 9 === 0);
+export const isMage = pl => !!pl && (pl.mine ? !!pl.mage : MG.has(pl.id) || mh(pl) % 9 === 0);
 // 每隊至少一位魔法系投手、兩位魔法系野手
 const pickMages = t => { for (const [P, n] of [[true, 1], [false, 2]]) { const L = t.players.filter(p => !!p.p === P).sort((a, b) => mh(a) % 997 - mh(b) % 997); let k = L.filter(isMage).length; for (const p of L) if (k < n && !isMage(p)) { MG.add(p.id); k++; } } };
 const special = (pl, t, k) => { const u = (hash(pl.id + 'dom' + t) >>> 5) % 1000 / 1000; return isMage(pl) ? (t === 'f' && u < 0.4 ? k : 'm' + t) : u < Math.min(0.42, Math.max(0, (pl.ovr - 68) * 0.026)) ? 'd' + t : k; };
 const choose = (W, u) => { const L = Object.entries(W); let r = u * L.reduce((s, [, w]) => s + w, 0); for (const [id, w] of L) if ((r -= w) <= 0) return id; return L.at(-1)[0]; };
 const TB = new Map(), used = new Set();
 const make = (pl, t, kind, q) => {
-  const h = hash(pl.id + t), W = { ...WEIGHT[special(pl, t, kind)](pl) }, N = PRE.length; let id, n, k;
-  for (;;) { id = choose(W, ((h >>> 3) % 9973) / 9973); n = (h >>> 9) % (N * 3); k = 0; while (used.has(id + n) && k++ < N * 3) n = (n + 47) % (N * 3); if (k <= N * 3 || Object.keys(W).length < 2) break; delete W[id]; } // 這一招的名字都用完了就換一招
-  used.add(id + n); const F = FORM[id];
+  const h = hash(pl.id + t), W = pl.sigs?.[t] && SKILLS[pl.sigs[t]]?.t === t ? { [pl.sigs[t]]: 1 } : { ...WEIGHT[special(pl, t, kind)](pl) }, N = PRE.length; let id, n, k;
+  for (;;) { id = choose(W, ((h >>> 3) % 9973) / 9973); n = (h >>> 9) % (N * 3); k = 0; if (pl.mine) break; while (used.has(id + n) && k++ < N * 3) n = (n + 47) % (N * 3); if (k <= N * 3 || Object.keys(W).length < 2) break; delete W[id]; } // 這一招的名字都用完了就換一招
+  if (!pl.mine) used.add(id + n); const F = FORM[id];
   const [pre, hue] = PRE[n % N], S = SKILLS[id], pw = Math.round(Math.max(0.9, Math.min(1.5, 0.9 + ((q - 58) / 34) * 0.6)) * 100) / 100, h2 = (hue + (h % 13) - 6 + 360) % 360;
-  return { ...S, id, sig: true, pid: pl.id, zh: pre + F[Math.floor(n / N)], pw, lv: Math.min(5, 1 + Math.floor(((pw - 0.9) / 0.6) * 5)), cd: Math.round(S.cd * (1.15 - 0.25 * pw)), c: hsl(h2, 0.9, 0.62), c2: hsl((h2 + 338) % 360, 0.65, 0.2) };
+  return { ...S, id, sig: true, pid: pl.id, zh: pl.sigName?.[t] || pre + F[Math.floor(n / N)], pw, lv: Math.min(5, 1 + Math.floor(((pw - 0.9) / 0.6) * 5)), cd: Math.round(S.cd * (1.15 - 0.25 * pw)), c: hsl(h2, 0.9, 0.62), c2: hsl((h2 + 338) % 360, 0.65, 0.2) };
 };
 const build = pl => pl.p ? { p: make(pl, 'p', 'p', pl.ovr) } : { b: make(pl, 'b', 'b', pl.ovr * 0.5 + (pl.r.con + pl.r.pow) * 0.25), f: make(pl, 'f', ['LF', 'CF', 'RF', 'DH'].includes(pl.pos) ? 'o' : 'i', pl.r.fld * 0.7 + pl.r.arm * 0.15 + pl.r.spd * 0.15) };
 // 開場時照名單順序建好整張表，每次開啟的結果都一樣
 export function initSignatures(teams) { TB.clear(); used.clear(); MG.clear(); teams.forEach(pickMages); for (const t of teams) for (const p of t.players) TB.set(p.id, build(p)); }
+export const forget = id => { TB.delete(id); TB.delete(id + 'p'); }; // 自製球員改過之後重新產生
 export function signature(pl) { if (!pl) return {}; let s = TB.get(pl.id); if (!s) TB.set(pl.id, (s = build(pl))); return s; }

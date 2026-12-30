@@ -1,5 +1,5 @@
 // 比賽流程與規則。前端與無畫面模擬共用。
-import { PITCH, ZONE, inZone, makePitch, pitchPos, REL_Z } from './pitches.js';
+import { PITCH, ZONE, inZone, isFast, heftOf, makePitch, pitchPos, REL_Z } from './pitches.js';
 import { Play, POS, alignment } from './play.js';
 import { cpuPitch, cpuSwing, cpuManage, gauss } from './ai.js';
 import { DT } from './flight.js';
@@ -23,10 +23,12 @@ export const WIND = 1.35, RELEASE = 1.1;
 class Side {
   constructor(L, scale) {
     Object.assign(this, { L, id: L.teamId, name: L.name, abbr: L.abbr, colors: L.colors, players: L.players }); this.order = L.order.map(o => ({ ...o })); this.idx = 0; this.scale = scale;
-    this.bullpen = [...L.bullpen]; this.bench = [...L.bench]; this.used = new Set(); this.def = { infield: 'normal', outfield: 'normal', shift: 'none' };
+    this.bullpen = L.bullpen.filter(id => !this.order.some(o => o.pos !== 'DH' && o.pid === this.twin(id))); this.bench = L.bench.filter(id => this.twin(id) !== L.sp); this.used = new Set(); this.def = { infield: 'normal', outfield: 'normal', shift: 'none' };
     this.aggr = 0; this.steal = []; this.orderV = 'none'; this.order_ = 'none'; this.batStats = new Map(); this.pitStats = new Map(); this.batLog = []; this.pitLog = [];
     for (const o of this.order) this.addBat(o.pid, o.pos); this.setPitcher(L.sp);
   }
+  // 二刀流：同一個人的另一筆資料。投球時只能兼任指定打擊，不會同時站在兩個守位
+  twin(pid) { const id = pid.endsWith('p') ? pid.slice(0, -1) : pid + 'p'; return Object.hasOwn(this.players, id) ? id : null; }
   addBat(pid, pos) { if (!this.batStats.has(pid)) { this.batStats.set(pid, { pid, name: this.players[pid].name, pos, ab: 0, r: 0, h: 0, d: 0, t: 0, hr: 0, rbi: 0, bb: 0, so: 0, sb: 0, pa: 0, gem: 0, err: 0 }); this.batLog.push(pid); } }
   setPitcher(pid) { this.used.add(pid); const p = this.players[pid], cap = (24 + p.p.sta * 0.86) * this.scale; this.pitcher = { pid, energy: 1, cap, inRuns: 0, faced: 0 }; this.pitStats.set(pid, { pid, name: p.name, outs: 0, h: 0, r: 0, bb: 0, so: 0, hr: 0, pitches: 0 }); this.pitLog.push(pid); }
   posOf(pos) { return pos === 'P' ? this.pitcher.pid : this.order.find(o => o.pos === pos)?.pid; }
@@ -157,7 +159,7 @@ export class Match {
     const hot = this.fire[1 - this.half], base = info.v ? info.v + 1 : p.p.velo * P.spd; const velo = Math.round(base * (0.965 + 0.035 * clamp(power, 0, 1.1)) * (1 - tired * 0.045) * this.mod('velo') + gauss(rng) * 0.9 + (hot ? 7 : 0));
     const e = (hot ? 0.55 : 1) * this.mod('ctl') * (this.calm > 0 ? 0.8 : 1) * (0.2 - ctl * 0.0014) * (this.humanPitches() ? 1 : 1 + (this.pressure().k - 1) * 0.35) * (0.55 + Math.abs(acc) * 1.15 + (power > 1.03 ? 0.4 : 0));
     const loc = out ? { x: this.batSide() === 'L' ? -0.85 : 0.85, y: 1.1 } : { x: x + gauss(rng) * e + acc * 0.05, y: Math.max(0.08, y + gauss(rng) * e - (acc > 0.6 ? 0.08 : 0)) };
-    this.pitch = makePitch({ type: info.t, velo, loc, lefty: p.throws === 'L', q: clamp(info.q * (1 - tired * 0.2) + (hot ? 22 : 0), 10, 120), slow: this.opts.slow, rng }); this.pitch.target = { x, y }; this.pitch.out = out; this.pitch.fire = hot; this.fire[1 - this.half] = false; if (this.sk.p) this.pitchSkill(this.pitch, this.sk.p);
+    this.pitch = makePitch({ type: info.t, velo, loc, lefty: p.throws === 'L', q: clamp(info.q * (1 - tired * 0.2) + (hot ? 22 : 0), 10, 120), slow: this.opts.slow, rng, heft: heftOf(p.p, info.t) * (1 - tired * 0.22) + (clamp(power, 0.55, 1.1) - 0.95) * 34 + (hot ? 18 : 0) }); this.pitch.target = { x, y }; this.pitch.out = out; this.pitch.fire = hot; this.fire[1 - this.half] = false; if (this.sk.p) this.pitchSkill(this.pitch, this.sk.p);
     st.energy = Math.max(0, st.energy - (1 / st.cap) * (power > 1.03 ? 1.4 : 1)); D.ps().pitches++; this.pitchNo++; if (this.calm > 0) this.calm--; this.phase = 'windup'; this.pt = 0; this.play.setAnim(this.play.f('P'), 'pitch');
     const O = this.bat(); this.going = new Set(O.steal); if (['hitrun', 'squeeze'].includes(O.order)) for (let b = 1; b <= 3; b++) if (this.bases[b] && (O.order === 'hitrun' || b === 3)) this.going.add(b);
     for (const b of [...this.going]) if (b < 3 && this.bases[b + 1] && !this.going.has(b + 1)) this.going.delete(b);
@@ -179,11 +181,11 @@ export class Match {
     if (this.phase !== 'set' || !this.bases[b]) return false; this.lockGhost(); const p = this.play, goer = this.T[this.half].steal.includes(b); p.stealSide = 'R'; p.batted = false; p.holdStart('P'); p.f('P').busy = 0.05; p.cmdThrow = b; for (const r of p.R) { r.goal = r.start; r.v = 0; r.delay = r.start === b ? 0.2 + this.rng() * 0.22 + (goer ? 0.28 : 0) : 0; }
     this.live = 'pickoff'; this.phase = 'live'; this.pt = 0; this.emit({ k: 'pickoff', base: b }); return true;
   }
-  pinchHit(side, pid) { const s = this.T[side], o = s.order[s.idx]; if (!s.bench.includes(pid) || side !== this.half || this.phase !== 'set') return false; s.bench = s.bench.filter(x => x !== pid); const old = o.pid; if (this.strikes === 2) this.soPid ||= old; o.pid = pid; s.addBat(pid, o.pos); if (this.skillOn) this.owners(); this.emit({ k: 'sub', text: `代打 ${s.players[pid].name}（換下 ${s.players[old].name}）`, side }); return true; }
-  pinchRun(side, base, pid) { const s = this.T[side], r = this.bases[base]; if (!r || !s.bench.includes(pid) || side !== this.half || this.phase !== 'set') return false; const o = s.order.find(q => q.pid === r.pid); if (!o) return false; s.bench = s.bench.filter(x => x !== pid); this.emit({ k: 'sub', text: `代跑 ${s.players[pid].name}（換下 ${s.players[r.pid].name}）`, side }); o.pid = pid; r.pid = pid; s.addBat(pid, o.pos); this.refresh(); return true; }
+  pinchHit(side, pid) { const s = this.T[side], o = s.order[s.idx]; if (!s.bench.includes(pid) || side !== this.half || this.phase !== 'set') return false; s.bench = s.bench.filter(x => x !== pid); if (o.pos !== 'DH') s.bullpen = s.bullpen.filter(x => x !== s.twin(pid)); const old = o.pid; if (this.strikes === 2) this.soPid ||= old; o.pid = pid; s.addBat(pid, o.pos); if (this.skillOn) this.owners(); this.emit({ k: 'sub', text: `代打 ${s.players[pid].name}（換下 ${s.players[old].name}）`, side }); return true; }
+  pinchRun(side, base, pid) { const s = this.T[side], r = this.bases[base]; if (!r || !s.bench.includes(pid) || side !== this.half || this.phase !== 'set') return false; const o = s.order.find(q => q.pid === r.pid); if (!o) return false; s.bench = s.bench.filter(x => x !== pid); if (o.pos !== 'DH') s.bullpen = s.bullpen.filter(x => x !== s.twin(pid)); this.emit({ k: 'sub', text: `代跑 ${s.players[pid].name}（換下 ${s.players[r.pid].name}）`, side }); o.pid = pid; r.pid = pid; s.addBat(pid, o.pos); this.refresh(); return true; }
   // 教練上丘：恢復一點體力、接下來六球控球更穩、打斷對手氣勢
   moundVisit(side) { if (side === this.half || this.phase !== 'set' || this.visits[side] <= 0 || this.visitAt === this.pitchNo) return false; this.visits[side]--; this.visitAt = this.pitchNo; const st = this.T[side].pitcher; st.energy = Math.min(1, st.energy + 0.12); this.calm = 6; if (!this.fire[this.half]) this.mo[this.half] = Math.max(0, this.mo[this.half] - 20); this.emit({ k: 'visit', side }); return true; }
-  changePitcher(side, pid) { const s = this.T[side]; if (!s.pitcher.faced || s.used.has(pid) || side === this.half || this.phase !== 'set' || !s.players[pid]?.p) return false; if (this.balls >= 2 && !(this.balls === 2 && this.strikes === 2)) this.bbRp ||= s.pitcher.pid; s.setPitcher(pid); this.calm = 0; s.bullpen = s.bullpen.filter(x => x !== pid); this.lastPitch = null; this.emit({ k: 'sub', text: `更換投手 ${s.players[pid].name}`, side, pitcher: true }); this.refresh(); return true; }
+  changePitcher(side, pid) { const s = this.T[side]; if (!s.pitcher.faced || s.used.has(pid) || side === this.half || this.phase !== 'set' || !s.players[pid]?.p) return false; if (this.balls >= 2 && !(this.balls === 2 && this.strikes === 2)) this.bbRp ||= s.pitcher.pid; s.setPitcher(pid); this.calm = 0; s.bullpen = s.bullpen.filter(x => x !== pid); s.bench = s.bench.filter(x => x !== s.twin(pid)); this.lastPitch = null; this.emit({ k: 'sub', text: `更換投手 ${s.players[pid].name}`, side, pitcher: true }); this.refresh(); return true; }
 
   // ---- 主迴圈 60Hz ----
   step() {
@@ -215,10 +217,10 @@ export class Match {
     if (this.pt >= T * 1.06) this.caughtByC();
   }
   // 擊球圈半徑（公尺），畫面與判定共用
-  reach(type, human) { const c = 0.135 + this.batter().r.con * 0.00095; return c * (type === 'contact' ? 1.28 : type === 'power' ? 0.8 : type === 'bunt' ? 1.1 : 1) * (human ? this.opts.pciK : 1) * (this.fire[this.half] ? 1.25 : 1) * amp(WIDE, this.sk.b, this.skS.b?.pw) * this.mod('reach') * (this.pitch?.sk === 'melon' ? 1.5 : this.pitch?.sk === 'domain' ? 0.82 : 1); }
+  reach(type, human) { const c = 0.135 + this.batter().r.con * 0.00095; return c * (type === 'contact' ? 1.28 : type === 'power' ? 0.8 : type === 'bunt' ? 1.1 : 1) * (human ? this.opts.pciK : 1) * (this.fire[this.half] ? 1.25 : 1) * amp(WIDE, this.sk.b, this.skS.b?.pw) * this.mod('reach') * (human && this.phase === 'flight' && this.pitch ? 1 - 0.1 * this.pitch.g : 1) * (this.pitch?.sk === 'melon' ? 1.5 : this.pitch?.sk === 'domain' ? 0.82 : 1); }
   resolve({ type, pci, tPress, human }) {
     const sb = this.sk.b, bw = this.skS.b?.pw || 1, magic = sb === 'magic'; if (magic) type = 'normal';
-    const { rng } = this, P = this.pitch, b = this.batter(), o = this.opts, W = o.timeW * (human ? o.humW : 1) * (type === 'power' ? 0.85 : type === 'contact' ? 1.12 : type === 'bunt' ? 1.6 : 1) * (this.fire[this.half] ? 1.3 : 1) * (P.fire ? 0.82 : 1) * amp(LONG, sb, bw) * this.mod('win') * (P.sk === 'domain' ? 1 - 0.3 * P.pw : 1), u = magic ? (rng() - 0.5) * 0.3 : (tPress + this.LEAD - P.T) / W, L = P.loc;
+    const { rng } = this, P = this.pitch, b = this.batter(), o = this.opts, W = o.timeW * (human ? o.humW : 1) * (type === 'power' ? 0.85 : type === 'contact' ? 1.12 : type === 'bunt' ? 1.6 : 1) * (this.fire[this.half] ? 1.3 : 1) * (P.fire ? 0.82 : 1) * (human ? 1 - 0.09 * P.g : 1) * amp(LONG, sb, bw) * this.mod('win') * (P.sk === 'domain' ? 1 - 0.3 * P.pw : 1), u = magic ? (rng() - 0.5) * 0.3 : (tPress + this.LEAD - P.T) / W, L = P.loc;
     const c = human ? { x: pci.x + (L.x - pci.x) * o.assist * 0.7, y: pci.y + (L.y - pci.y) * o.assist * 0.7 } : pci;
     const hotB = this.fire[this.half], heat = type === 'bunt' ? 0 : heatAt(b, this.batSide(), L.x, L.y), rO = this.reach(type, human) * (P.fire ? 0.86 : 1) * (1 + heat * 0.09);
     if (magic) { c.x = L.x + (rng() - 0.5) * 0.02; c.y = L.y - rO * (0.02 + rng() * 0.2); }
@@ -228,10 +230,11 @@ export class Match {
     const side = this.batSide() === 'L' ? -1 : 1; let ev, la, ang;
     if (type === 'bunt') { ev = 23 + rng() * 16 + d * 15; la = (dy / rO) * 48 - 14 + gauss(rng) * 9; ang = (c.x * 30 + (rng() < 0.5 ? -1 : 1) * (22 + rng() * 14) + gauss(rng) * 10 + u * 12) * (Math.PI / 180); }
     else {
-      if (!sb && d > 0.5 && rng() < (d - 0.5) * 1.6 + 0.32) { ev = 46 + rng() * 60; la = 40 + rng() * 45; ang = Math.PI * (rng() < 0.5 ? 1 : -1) * (0.55 + rng() * 0.45); if (rng() < 0.15) { la = 58 + rng() * 22; ev = 88 + rng() * 38; ang = (rng() - 0.5) * 1.5; } /* 擠出界內小飛球 */ }
+      if (!sb && d > 0.5 && rng() < (d - 0.5) * 1.6 + 0.32 + P.g * 0.07) { ev = 46 + rng() * 60; la = 40 + rng() * 45; ang = Math.PI * (rng() < 0.5 ? 1 : -1) * (0.55 + rng() * 0.45); if (rng() < 0.15) { la = 58 + rng() * 22; ev = 88 + rng() * 38; ang = (rng() - 0.5) * 1.5; } /* 擠出界內小飛球 */ }
       else {
         const q = Math.max(sb ? 0.6 : 0, (1 - 0.6 * d ** 1.7) * (1 - 0.42 * Math.abs(u) ** 1.8)), perfect = Math.abs(u) < 0.22 && d < 0.34;
-        ev = (128 + b.r.pow * 0.54 + (type === 'power' ? 8 : type === 'contact' ? -13 : 0)) * (0.4 + 0.6 * q) + (P.velo - 140) * 0.12 + gauss(rng) * 4.5; ev += heat * 5; if (perfect) ev += 4; if (hotB) ev += 13; out.fire = hotB;
+        ev = (129.3 + b.r.pow * 0.54 + (type === 'power' ? 8 : type === 'contact' ? -13 : 0)) * (0.4 + 0.6 * q) + (P.velo - 140) * 0.12 + gauss(rng) * 4.5; ev += heat * 5; if (perfect) ev += 4; { const g = P.g * (isFast(P.type) ? 1 : 0.72); ev *= 1 - 0.055 * g * (perfect ? 0.6 : 1) * (g > 0 ? 1.18 - clamp((b.r.pow - 40) / 60, 0, 1) * 0.45 : 1); out.heft = g; } // 球威重，打出去就不遠；力量好的打者比較扛得住
+        if (hotB) ev += 13; out.fire = hotB;
         la = 12 + (dy / rO) * 46 + ({ SI: -6, FF: 3, CH: -2, FS: -4 }[P.type] || 0) + (type === 'power' ? 5 : type === 'contact' ? -2 : 0) + gauss(rng) * (perfect ? 4 : 8);
         ang = side * u * 78 + side * P.loc.x * 14 + gauss(rng) * (perfect ? 7 : 15); ang *= Math.PI / 180; out.perfect = perfect; if (sb) { ang = clamp(ang, -0.68, 0.68); la = clamp(la, 7, 38); } // 技能打擊一定打進場內
       }

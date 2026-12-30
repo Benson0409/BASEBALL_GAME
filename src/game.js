@@ -1,7 +1,9 @@
 // 一場比賽的前端主控：輸入、運鏡、事件表現、重播
 import { vp, pt } from './screen.js';
 import { Match, DT, RELEASE } from './engine/match.js';
-import { PITCH, ZONE } from './engine/pitches.js';
+import { PITCH, ZONE, heftRank, isFast } from './engine/pitches.js';
+// 打擊回饋：這一球的球威對結果的影響
+const heftSay = (q, r) => { const g = r.heft; if (g === undefined || q.sk) return []; const k = heftRank(q.heft); return [['球威', `${k}${r.perfect ? '' : g > 0.45 ? '　被壓制' : g < -0.45 ? '　球太輕' : ''}`]]; };
 import { heatOf } from './engine/heat.js';
 import { capture, domState, lerpFrame, trailColor, celCam } from './render/view.js';
 import { Leave } from './leave.js';
@@ -104,10 +106,10 @@ export class Game {
       case 'release': if (e.pitch.sk) { st.trail = 2; st.trailCol = e.pitch.S.c; audio.play(e.pitch.sk === 'sonic' ? 'sonic' : 'whoosh'); break; } st.trail = e.pitch.fire ? 2 : 1; st.trailCol = e.pitch.fire ? '#ff5a2a' : trailColor(e.pitch.type); audio.play('whoosh'); break;
       case 'swing': st.swingT = m.time; audio.play('whoosh'); break;
       case 'contact': { this.buzz(e.res.perfect ? 45 : 22); const r = e.res, k = cl((r.ev - 70) / 100, 0.1, 1), p = m.ballPos({}); st.trailCol = r.perfect ? '#ffb23e' : '#ffffff'; st.trail = r.perfect || r.ev > 165 ? 2 : 1; audio.play(r.ev > 95 ? 'hit' : 'tip', k); if (m.pitch.sk === 'melon') audio.play('splat'); if (r.sk) { st.trail = 2; st.trailCol = r.S.c; h.zoom(); h.flash(); audio.play(r.sk === 'magic' ? 'spell' : ['giant', 'meteor', 'frog', 'boss'].includes(r.sk) || r.black ? 'boom' : 'perfect'); } R.mark('contact', { side: m.batSide(), p: { x: 0, y: m.pitch.loc.y, z: -0.1 }, perfect: r.perfect && !r.sk, ev: r.ev }); if (!r.sk) v.fx.impact({ x: m.pitch.loc.x, y: m.pitch.loc.y, z: -0.1 }, r.perfect); v.shake = k * 0.16; this.stop = r.perfect ? 0.11 : k > 0.6 ? 0.06 : 0; if (r.perfect || r.fire) { h.zoom(); h.flash(); } if (r.fire) v.fx.burst({ x: 0, y: m.pitch.loc.y, z: -0.1 }, 40, { color: ['#ff5a2a', '#ffb23e', '#fff0a0'], v: [3, 14], life: [0.3, 0.9], size: [0.15, 0.4], g: 1, drag: 3 }); if (r.ev > 130) { audio.cheer(0.45); v.stad.cheer(0.5); }
-        if (r.type !== 'bunt') h.feedback({ title: r.perfect ? '完美擊球！' : m.humanBats() ? `時機${r.timing}` : '擊球數據', rows: [['初速', `${Math.round(r.ev)} km/h`], ['仰角', `${Math.round(r.la)}°`], ['球種', PITCH[m.pitch.type].zh], ...(m.humanBats() ? [['擊中', hitSpot(r, m.batSide())]] : [])] }); this.camK = ''; this.sel = null; break; }
+        if (r.type !== 'bunt') h.feedback({ title: r.perfect ? '完美擊球！' : m.humanBats() ? `時機${r.timing}` : '擊球數據', rows: [['初速', `${Math.round(r.ev)} km/h`], ['仰角', `${Math.round(r.la)}°`], ['球種', PITCH[m.pitch.type].zh], ...heftSay(m.pitch, r), ...(m.humanBats() ? [['擊中', hitSpot(r, m.batSide())]] : [])] }); this.camK = ''; this.sel = null; break; }
       case 'diveask': this.h.ask?.(m.fld().players[e.pid], m.fld(), e.pr); audio.play('perfect'); break; case 'divepick': this.h.ask?.(null); audio.play(e.yes ? 'whoosh' : 'ui'); break; case 'divemiss': h.call('撲空！', 'sm bad', '', 1100); audio.play('bounce'); v.fx.dust(b, 10, 1); break; case 'stands': break;
       case 'bounce': audio.play('bounce'); v.fx.dust(b, 6, 0.8); if (st.trail === 2) st.trail = 1; break; case 'wall': audio.play('wall'); v.fx.burst(b, 14, { color: ['#d9c9a0', '#fff'], v: [1, 4], life: [0.3, 0.6] }); v.shake = 0.15; audio.cheer(0.5); break;
-      case 'mitt': { const q = m.pitch; audio.play('mitt', cl(((q?.velo || 135) - 105) / 50, 0.25, 1)); st.trail = 0; const sw = m.swingIn; this.past.push({ x: q.loc.x, y: q.loc.y, c: PITCH[q.type].color, n: this.past.length + 1 }); h.feedback({ title: PITCH[q.type].zh, rows: [['球速', `${q.show || q.velo} km/h`], ...(sw && m.humanBats() ? [['時機', m.res?.timing || this.miss || '落空']] : [])] }); break; }
+      case 'mitt': { const q = m.pitch; audio.play('mitt', cl(((q?.velo || 135) - 105) / 50 + (q?.g || 0) * 0.22, 0.2, 1.15)); if (q?.g > 0.6 && isFast(q.type)) v.shake = Math.max(v.shake || 0, 0.07); st.trail = 0; const sw = m.swingIn; this.past.push({ x: q.loc.x, y: q.loc.y, c: PITCH[q.type].color, n: this.past.length + 1 }); h.feedback({ title: PITCH[q.type].zh, rows: [['球速', `${q.show || q.velo} km/h`], ['球威', heftRank(q.heft)], ...(sw && m.humanBats() ? [['時機', m.res?.timing || this.miss || '落空']] : [])] }); break; }
       case 'strike': v.fx.ring({ x: m.pitch.loc.x, y: Math.max(0.3, m.pitch.loc.y), z: 0.6 }, '#ff6a4a', 0.7, 0.3); if (e.n < 3) { h.call(e.swung ? '揮空' : '好球', 'sm bad', '', 800); audio.play('strike'); } break; case 'ball': if (e.n < 4) h.call('壞球', 'sm', '', 700); audio.play('ball'); break;
       case 'ifly': h.call('內野高飛必死球', 'sm', '打者出局', 1600); break;
       case 'visit': this.beginShow('visit'); break;
