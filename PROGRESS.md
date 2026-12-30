@@ -21,3 +21,4 @@
 - [x] 1.8.1（2026-12-29）：移除立體草葉、飛撲騰空（play.js 的 leap）、高飛球不亂跳（dropping）、領域漂浮物讓開鏡頭（realm.js 的 over）、跑者小視窗排版、宣傳片公開（Release 檔由 pages.yml 抓進網站）
 - [x] 1.8.2（2026-12-29）：手機直拿自動轉橫（screen.js，樣式的 vw/vh 由 vite.config.js 換成變數）、手機鏡頭與按鈕重排（hud.css 的 max-height:560px）、球種清單不再閃（.pit.off）
 - [x] 1.8.3（2026-12-30）：應援不中斷與各隊風格（cheers.js）、人聲（voice.js、tools/voice）、自己的音樂（mysongs.js）、觸殺動作（play.js 的 tagStep）、自動更新（update.js、sw.js）
+- [x] 1.8.4（2026-12-30）：手機聲音恢復（audio.js 的 wake、rebuild）、橫向提示與系統轉橫（touch.js 的 turn、wide）、舊版頁面自動換新（sw.js）
