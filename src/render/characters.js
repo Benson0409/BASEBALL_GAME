@@ -1,5 +1,6 @@
 // 大頭卡通球員：單一 SkinnedMesh + 描邊，四肢以兩段式 IK 擺姿勢。
 import { CELE } from './celebrate.js';
+import { FINE } from './realm-ground.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import LOOKS from '../data/looks.json' with { type: 'json' };
@@ -16,17 +17,37 @@ export const hash = s => { let h = 2166136261; for (const c of String(s)) h = Ma
 
 // 角色材質：頂點色 + 每頂點粗糙度，布料帶細織紋，邊緣光讓角色從草地上跳出來
 const bodyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 0.55 });
-bodyMat.onBeforeCompile = s => {
+bodyMat.onBeforeCompile = s => { s.uniforms.fineK = FINE;
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aSurf; attribute vec4 aPaint; varying vec2 vSurf; varying vec3 vRest; varying vec4 vPaint;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf; vRest = position; vPaint = aPaint;');
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vSurf; varying vec3 vRest; varying vec4 vPaint;\nfloat bar(float d, float w) { float e = max(fwidth(d), 1e-5); return clamp((w - abs(d)) / e + 0.5, 0.0, 1.0); }')
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+varying vec2 vSurf; varying vec3 vRest; varying vec4 vPaint; uniform float fineK;
+float bar(float d, float w) { float e = max(fwidth(d), 1e-5); return clamp((w - abs(d)) / e + 0.5, 0.0, 1.0); }
+float vh(vec3 p) { p = fract(p * vec3(.1031, .1130, .0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+float vn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(vh(i), vh(i + vec3(1, 0, 0)), f.x), mix(vh(i + vec3(0, 1, 0)), vh(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(vh(i + vec3(0, 0, 1)), vh(i + vec3(1, 0, 1)), f.x), mix(vh(i + vec3(0, 1, 1)), vh(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+float near1(float y, float c, float w) { float d = (y - c) / w; return exp(-d * d); }
+// 布料的皺褶高度（公尺）：集中在腰際、手肘、膝蓋與褲腳
+float folds(vec3 p) { float side = abs(p.x), leg = step(p.y, 0.62), slv = step(0.2, side) * step(0.62, p.y);
+  float a = near1(p.y, 0.815, 0.045) * (1.0 - slv) * step(0.77, p.y) + slv * (near1(p.y, 0.875, 0.05) + near1(p.y, 1.03, 0.05) * 0.6) + leg * (near1(p.y, 0.365, 0.075) + near1(p.y, 0.16, 0.06) * 0.8) + near1(p.y, 0.6, 0.05) * (1.0 - slv) * 0.6;
+  float w = sin(p.y * 118.0 + sin(p.x * 26.0 + p.z * 19.0) * 2.1 + sin(p.x * 41.0 - p.z * 33.0 + p.y * 17.0) * 1.3); return a * (w * 0.5 + 0.5) * 0.0042 + sin(p.x * 27.0 + p.y * 15.0) * sin(p.z * 25.0 - p.y * 11.0 + 1.3) * 0.0014; }
+vec3 bump(vec3 n, vec3 pos, float h, float face) { vec3 sx = dFdx(pos), sy = dFdy(pos), a = cross(sy, n), b = cross(n, sx); float d = dot(sx, a) * face; vec3 g = sign(d) * (dFdx(h) * a + dFdy(h) * b); return normalize(abs(d) * n - g); }`)
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { float px = length(fwidth(vRest)), k = clamp(1.4 - px * 110.0, 0.0, 1.0) * fineK; // 遠處自動略過，不多花力氣
+        if (k > 0.0) { float t = vSurf.y, h = 0.0; if (t > 0.5 && t < 1.5) h = folds(vRest); else if (t > 1.5 && t < 2.5) h = vn(vRest * 60.0) * 0.0016; if (h != 0.0) normal = bump(normal, -vViewPosition, h * k, faceDirection); } }`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurf.x;')
     .replace('#include <color_fragment>', `#include <color_fragment>
       { float mk = 0.0; // 條紋直接畫在布上：1 褲管側線、2 前襟滾邊、3 袖口滾邊
         if (vPaint.w > 2.5) mk = max(bar(vRest.y - 0.9555, 0.0105), bar(vRest.y - 0.9785, 0.0035)); else if (vPaint.w > 1.5) mk = vRest.z > 0.0 ? bar(abs(vRest.x) - 0.05, 0.006) * step(0.79, vRest.y) * step(vRest.y, 1.16) : 0.0; else if (vPaint.w > 0.5) mk = abs(vRest.x) > 0.115 ? bar(vRest.z - 0.002, 0.0125) * step(vRest.y, 0.755) : 0.0;
         diffuseColor.rgb = mix(diffuseColor.rgb, vPaint.rgb, mk); }
-      { float px = fwidth(vRest.y) * 260.0; float cl = max(vSurf.y, 0.0), hr = max(-vSurf.y, 0.0); if (hr > 0.0) { float a = atan(vRest.x, vRest.z + 0.02) * 46.0 + sin(vRest.y * 38.0) * 1.3; float st = sin(a) * 0.6 + sin(a * 2.3 + vRest.y * 60.0) * 0.4; diffuseColor.rgb *= 1.0 + hr * 0.13 * st * clamp(1.0 - px * 0.5, 0.0, 1.0); } float weave = sin(vRest.y * 520.0) * sin((vRest.x + vRest.z) * 520.0); diffuseColor.rgb *= 1.0 + cl * 0.055 * weave * clamp(1.0 - px, 0.0, 1.0);
-        float fold = sin(vRest.y * 34.0 + sin(vRest.x * 21.0 + vRest.z * 13.0) * 1.6); diffuseColor.rgb *= 1.0 - cl * 0.05 * smoothstep(0.35, 1.0, fold); }`)
-    .replace('#include <opaque_fragment>', `float rim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0); outgoingLight += diffuseColor.rgb * rim * (0.12 + 0.14 * clamp(normal.y, 0.0, 1.0));
+      { float px = fwidth(vRest.y) * 260.0; float sy = vSurf.y, cl = step(0.5, sy) * step(sy, 1.5), hr = max(-sy, 0.0); if (hr > 0.0) { float a = atan(vRest.x, vRest.z + 0.02) * 46.0 + sin(vRest.y * 38.0) * 1.3; float st = sin(a) * 0.6 + sin(a * 2.3 + vRest.y * 60.0) * 0.4; diffuseColor.rgb *= 1.0 + hr * 0.13 * st * clamp(1.0 - px * 0.5, 0.0, 1.0); } float weave = sin(vRest.y * 520.0) * sin((vRest.x + vRest.z) * 520.0); diffuseColor.rgb *= 1.0 + cl * 0.055 * weave * clamp(1.0 - px, 0.0, 1.0);
+        float fold = sin(vRest.y * 34.0 + sin(vRest.x * 21.0 + vRest.z * 13.0) * 1.6); diffuseColor.rgb *= 1.0 - cl * 0.05 * smoothstep(0.35, 1.0, fold);
+        float fine = clamp(1.4 - length(fwidth(vRest)) * 170.0, 0.0, 1.0) * fineK;
+        if (fine > 0.0) {
+          if (cl > 0.5 && vPaint.w > 1.5) { float d = length(vec3(abs(vRest.x) - 0.235, vRest.y - 1.12, vRest.z)) - 0.112; float sm1 = bar(d, 0.0016), st = bar(d - 0.006, 0.0009) * step(0.4, fract(atan(vRest.z, vRest.y - 1.12) * 26.0)); diffuseColor.rgb *= 1.0 - (sm1 * 0.3 + st * 0.22) * fine; } // 肩線車縫
+          if (cl > 0.5 && vPaint.w > 0.5 && vPaint.w < 1.5 && vRest.z < -0.03 && vRest.y > 0.6) { vec2 q = vec2(abs(vRest.x) - 0.1, vRest.y - 0.69); float w = bar(q.y, 0.0016) * step(abs(q.x), 0.045); diffuseColor.rgb *= 1.0 - w * 0.34 * fine; } // 後口袋
+          if (sy > 1.5 && sy < 2.5) diffuseColor.rgb *= 1.0 + (vn(vRest * 33.0) - 0.5) * 0.2 * fine; // 皮革色差
+          if (sy > 2.5 && sy < 3.5) { float gr = sin(vRest.x * 420.0 + vn(vRest * vec3(30.0, 5.0, 30.0)) * 9.0); diffuseColor.rgb *= 1.0 + gr * 0.075 * fine; } // 木紋
+        } }`)
+    .replace('#include <opaque_fragment>', `float rim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0); if (vSurf.y > 3.5) outgoingLight += diffuseColor.rgb * vec3(0.10, 0.028, 0.012) * (1.0 - clamp(normal.y, 0.0, 1.0)); outgoingLight += diffuseColor.rgb * rim * (0.12 + 0.14 * clamp(normal.y, 0.0, 1.0));
       #include <opaque_fragment>`);
 };
 const lineMat = new THREE.MeshBasicMaterial({ color: '#1a1f28', side: THREE.BackSide });
@@ -48,7 +69,7 @@ const G = {
   pom: () => (cache.pom ||= (() => { const g = new THREE.IcosahedronGeometry(0.15, 4), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.86 + 0.26 * Math.abs(Math.sin(x * 71 + y * 47) * Math.cos(z * 63 - y * 39)); p.setXYZ(i, x * k, y * k, z * k); } g.computeVertexNormals(); return g; })()),
 };
 // 材質代號 → [粗糙度, 布紋強度]
-const MAT = { cloth: [0.86, 1], skin: [0.58, 0], hair: [0.62, -1], gloss: [0.2, 0], leather: [0.5, 0], eye: [0.12, 0], metal: [0.28, 0], rubber: [0.8, 0], wood: [0.34, 0] };
+const MAT = { cloth: [0.86, 1], skin: [0.58, 4], hair: [0.62, -1], gloss: [0.2, 0], leather: [0.5, 2], eye: [0.12, 0], metal: [0.28, 0], rubber: [0.8, 0], wood: [0.34, 3] };
 class Builder {
   constructor() { this.g = []; this.m = 'cloth'; this.soft = null; this.mix = null; }
   // 直接放入算好的曲面（座標以骨頭為原點）；mix 決定關節附近怎麼分給另一根骨頭
@@ -120,6 +141,7 @@ function buildGeometry({ colors, role, look, lefty, home, hi = true }) {
     b.add(G.sph(0.056, 12, 10), 2, '#ffffff', at(2, s * 0.092, 0.225, 0.226), [0, s * 0.3, 0], [0.88 * ey, 1.15 * ey, 0.42], 'eye');
     b.add(G.sph(0.036, 10, 8), 2, look.iris, at(2, s * 0.087, 0.221, 0.2435), [0, s * 0.3, 0], [0.9 * ey, 1.18 * ey, 0.36], 'eye'); b.add(G.sph(0.022, 8, 6), 2, '#120e0c', at(2, s * 0.0855, 0.22, 0.2545), [0, s * 0.3, 0], [0.95 * ey, 1.2 * ey, 0.3], 'eye');
     b.add(G.sph(0.0105, 6, 4), 2, '#ffffff', at(2, s * 0.086 + 0.012, 0.242, 0.262), [0, 0, 0], [1, 1, 0.6], 'eye');
+    if (hi) { b.add(G.sph(0.0288, 10, 8), 2, mix(look.iris, '#ffd9a0', 0.26), at(2, s * 0.0865, 0.2155, 0.2478), [0, s * 0.3, 0], [0.92 * ey, 1.08 * ey, 0.34], 'eye'); b.add(G.sph(0.0058, 6, 4), 2, '#ffffff', at(2, s * 0.086 - 0.011, 0.2, 0.2585), [0, 0, 0], [1, 1, 0.5], 'eye'); } // 虹膜下緣較亮，加一點反光，眼睛更有神
     if (look.fierce) { b.add(G.sph(0.064, 14, 10), 2, skin, at(2, s * 0.098, 0.28, 0.211), [0.1, s * 0.3, s * 0.34], [1.1, 0.5, 0.6]); b.add(G.cap(0.013, 0.088), 2, '#1a0f0c', at(2, s * 0.092, 0.257, 0.259), [0, s * 0.34, PI / 2 + s * 0.34], [0.6, 1, 0.7]); }
     else b.line([-0.047, -0.03, -0.01, 0.012, 0.032, 0.049].map(u => { const y = (fem ? 0.05 : look.eye === 1 ? 0.0375 : 0.046) - 7 * u * u - 0.003, rx = 0.0563 * ey * 0.99, ry = 0.0705 * ey, z = 0.0304 * Math.sqrt(Math.max(0.02, 1 - (u / rx) ** 2 - (y / ry) ** 2)), c = Math.cos(s * 0.3), q = Math.sin(s * 0.3); return [s * 0.092 + u * c + z * q, 0.225 + y, 0.226 - u * q + z * c]; }), fem ? 0.0075 : 0.0052, 2, fem ? '#1a1412' : mix(shade, '#2a1712', 0.6)); // 上眼線沿著眼皮邊緣
     b.use('hair').add(G.cap(0.0135, 0.072), 2, look.hair, look.fierce ? at(2, s * 0.096, 0.268, 0.266) : at(2, s * 0.092, fem ? 0.322 : 0.297, fem ? 0.23 : 0.237), [0, fem ? 0 : s * 0.3, PI / 2 + s * (look.fierce ? 0.34 : fem ? look.brow : look.brow * 0.55 - 0.06)], look.fierce ? [1.45, 1.15, 1.2] : [fem ? 0.7 : 1.2 * look.bw, fem ? 1 : 0.86, 1]); b.use('skin');
@@ -188,6 +210,7 @@ function buildGeometry({ colors, role, look, lefty, home, hi = true }) {
     const glove = (s === 1) !== lefty, hb = HAND[f], off = BIND[f];
     if ((role === 'f' || role === 'c') && glove) {
       const lc = role === 'c' ? '#7a4a22' : look.glove; b.use('leather').cast(role === 'c' ? 'mitt' : 'glove', hb, [lc, mix(lc, '#000000', role === 'c' ? 0.22 : 0.32), mix(lc, '#ffffff', role === 'c' ? 0.05 : 0.16)], { flip: s < 0, off }); b.use('skin').add(G.sph(0.041, 12, 9), f, look.under ? sleeve : skin, at(f, 0, -0.198, 0));
+      b.use('leather').put(tube([[-0.186, 0.046], [-0.183, 0.0565], [-0.15, 0.0585], [-0.147, 0.047]], nA, 2), f, mix(lc, '#000000', 0.42)); b.put(tube([[-0.176, 0.05], [-0.174, 0.0605], [-0.161, 0.061], [-0.159, 0.05]], nA, 1), f, mix(lc, '#ffffff', 0.14)); // 手套腕帶，遮住手腕和皮革的接縫
     } else {
       const bg = bat ? (look.batG ? colors.p : '#22262e') : skin; b.use(bat ? 'leather' : 'skin').cast(bat ? 'grip' : 'fist', hb, [bg], { flip: s < 0, off }); if (bat) b.add(G.sph(0.0425, 14, 10), f, bg, at(f, 0, -0.198, 0)); // 手腕圓球補滿轉折處
       if (helm) b.use('cloth').add(G.cyl(0.053, 0.05, 0.036, 12), f, colors.s, at(f, 0, -0.178, 0));
@@ -212,10 +235,11 @@ const lum = c => { const k = new THREE.Color(c); return 0.3 * k.r + 0.59 * k.g +
 const mix = (a, b, t) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
 
 // 貼圖：左=背號與姓名，中=胸前隊名與號碼，右=帽徽
+let decalK = 2; export const setDecal = k => { decalK = k; }; // 字樣貼圖倍率：高畫質用 3
 function decal(player, team, home, role) {
-  const c = document.createElement('canvas'); c.width = 768; c.height = 256; const x = c.getContext('2d'); x.scale(2, 2); x.textAlign = 'center'; x.lineJoin = 'round';
+  const c = document.createElement('canvas'); c.width = 384 * decalK; c.height = 128 * decalK; const x = c.getContext('2d'); x.scale(decalK, decalK); x.textAlign = 'center'; x.lineJoin = 'round';
   const base = role === 'd' ? '#ffffff' : home ? homeInk(team.colors) : roadKit(team.colors).ink, edge = role === 'd' ? 'rgba(0,0,0,.3)' : home ? '#ffffff' : 'rgba(0,0,0,.35)', font = '"Arial Black","Noto Sans TC","Microsoft JhengHei",sans-serif';
-  const put = (t, px, py, s, mw, f = base, e = edge) => { x.font = `900 ${s}px ${font}`; x.lineWidth = s * 0.13; x.strokeStyle = e; x.strokeText(t, px, py, mw); x.fillStyle = f; x.fillText(t, px, py, mw); };
+  const put = (t, px, py, s, mw, f = base, e = edge) => { x.font = `900 ${s}px ${font}`; x.lineWidth = s * 0.13; x.strokeStyle = e; x.strokeText(t, px, py, mw); x.fillStyle = f; x.fillText(t, px, py, mw); if (s > 30 && decalK > 2) { x.save(); x.lineWidth = 0.7; x.setLineDash([2.2, 1.6]); x.strokeStyle = lum(f) > 0.45 ? 'rgba(0,0,0,.22)' : 'rgba(255,255,255,.3)'; x.strokeText(t, px, py - 0.2, mw); x.restore(); } }; // 近看有車縫線
   const short = /[\u3040-\u9fff]/.test(player.name) ? player.name.replace(/^.*[.．]/, '').slice(0, 5) : player.name.split(' ').pop(); put(short, 64, 27, 21, 112); put(String(player.num ?? ''), 64, 112, 84, 112); put(team.abbr || '', 192, 58, 40, 112); if (role !== 'd' && role !== 'm') put(String(player.num ?? ''), 224, 108, 34, 50);
   const capInk = lum(team.colors.p) > 0.42 ? '#1b2230' : lum(team.colors.s) > 0.3 ? team.colors.s : '#fff7e2'; put((team.abbr || '').slice(0, 3), 320, 88, 62, 110, capInk, lum(team.colors.p) > 0.42 ? 'rgba(255,255,255,.55)' : 'rgba(0,0,0,.4)');
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
@@ -419,6 +443,7 @@ export class Character {
     if (s.anim !== this.anim) { this.fromCast = this.anim?.startsWith('cast_') && !s.anim.startsWith('cast_'); this.anim = s.anim; blend(this.cur, this.cur, 0, this.prev); this.mixT = this.started ? 0 : 1; this.lastAt = s.at; } const dt = Math.max(0, Math.min(0.05, s.at - this.lastAt)); if (this.mixT === 0 || this.mixL === undefined) { this.mixL = this.fromCast || this.soft ? 0.34 : 0; this.soft = false; } this.lastAt = s.at; this.mixT = Math.min(1, this.mixT + dt / Math.max(this.mixL, MIX[s.anim] || 0.2)); this.started = true; const kd = s.dt ?? dt; this.sw.k = kd > 0 ? 1 - Math.exp(-34 * kd) : 0.5;
     let p = this.pose; if (this.mixT < 1) p = blend(this.prev, this.pose, this.mixT * this.mixT * (3 - 2 * this.mixT), this.cur); else blend(this.pose, this.pose, 0, this.cur);
     { const c = 3.1 + (this.seed % 1.7), u = ((this.bk = (this.bk ?? this.seed) + (s.dt ?? dt)) % c) / 0.16, k = s.anim.startsWith('cast_') || u > 1 ? 0 : Math.sin(u * Math.PI); B0[LID].scale.setScalar(k > 0.35 ? 1 : 0.8); } // 眨眼
+    if (s.bag && !LYING.has(s.anim)) stepOn(p, s.bag);
     const hip = B0[0], ch = B0[1]; hip.position.set(...p.hip); hip.rotation.set(p.hr[0], p.hr[1], p.hr[2], 'YXZ'); ch.rotation.set(p.cr[0], p.cr[1], p.cr[2], 'YXZ'); B0[2].rotation.set(p.hd[0], p.hd[1], p.hd[2], 'YXZ');
     hip.updateMatrix(); ch.updateMatrix(); m1.multiplyMatrices(hip.matrix, ch.matrix).invert(); m2.copy(hip.matrix).invert();
     let hL = v5.set(...p.hL), hR = v6.set(...p.hR);
@@ -497,6 +522,12 @@ export class Character {
   dispose() { for (const g of Object.values(this.geos)) g.dispose(); this.tex.dispose(); this.decal.material.dispose(); this.decal.geometry.dispose(); this.crest?.geometry.dispose(); this.mesh.skeleton.dispose(); this.group.removeFromParent(); }
 }
 Character.solid = true;
+// 壘包有厚度：腳落在壘包範圍內就抬到壘包上面，兩腳都在上面時整個人一起墊高
+const LYING = new Set(['slide', 'dive', 'out']), BAG = 0.1, BAGR = 0.2;
+function stepOn(p, b) {
+  const c = Math.cos(b.a + Math.PI / 4), n = Math.sin(b.a + Math.PI / 4), up = f => { const x = f[0] - b.x, z = f[2] + 0.05 - b.z, d = Math.max(Math.abs(x * c + z * n), Math.abs(z * c - x * n)), k = Math.max(0, Math.min(1, (BAGR + 0.13 - d) / 0.09)), h = (k * k * (3 - 2 * k) * BAG) / b.k, y = 0.04 + h; if (f[1] < y) f[1] = y; return h; };
+  const l = up(p.fL), r = up(p.fR); p.hip[1] += Math.min(l, r) + Math.abs(l - r) * 0.3;
+}
 const PALM = V(0, -0.098, 0.05), BEND = 1.25, TIPS = [[0, -0.13], [-0.13, -0.05], [0.1, -0.07]], sm01 = u => { const k = Math.max(0, Math.min(1, u)); return k * k * (3 - 2 * k); };
 // 各動作的掌心方向 [左右, 上下, 前後, 手指順著前臂, 幾秒後才把球收回懷裡（0=一直朝前）]
 const PALMS = { ready: [0, 0.5, 1], under: [0, 0.75, 0.65], low: [0, 0.6, 1], field: [0, 0.6, 1, 0, 0.12], stretch: [0, 0.1, 1, 0, 0.14], catch: [0, 0.1, 1, 0, 0.14], dive: [0, 1, 0.45, 1], jump: [0, 0.15, 1], tag: [0, 0.1, 1], tagset: [0, 0.1, 1], taglo: [0, 0.3, 1], crouch: [0, 0.05, 1], mitt: [0, 0.05, 1, 0, 0.2] };

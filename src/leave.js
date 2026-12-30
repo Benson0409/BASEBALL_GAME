@@ -23,10 +23,14 @@ export class Leave {
     else way.push(...outside(r.x, r.z, s, r.bat));
     way.push(at, door); this.L.push({ r, pid: r.pid, half, x: r.x, z: r.z, h: r.rot, v: cl(r.v || 0, 0, 7), t: 0, home, way, far: way.length > 3, k: 'r' + half + r.pid });
   }
+  // 新的打席開始、鏡頭切回打擊區時，得分的人已經快走到休息室，不會從鏡頭前面走過
+  clear() {
+    this.L.filter(w => w.home && w.way.length > 1).forEach((w, i) => { const s = w.half ? 1 : -1; if (s * w.x > 12) return; w.way = w.way.slice(-2); w.x = s * (14.6 - i * 1.5); w.z = -8.3 + i * 1.1; w.h = Math.atan2(w.way[0][0] - w.x, w.way[0][1] - w.z); w.v = 3.4; w.t = Math.max(w.t, 2); });
+  }
   step(m, st) {
     const p = m.play, after = m.phase === 'after' || m.phase === 'live';
     if (p !== this.play) { // 上一球留在場上的人（全壘打在本壘慶祝、剛被判出局）繼續走回去
-      if (this.play && this.half === m.half) for (const r of this.play.R) if ((r.scored || r.out) && !this.play.undone && !this.has(r)) this.add(r, m.half, r.scored); this.play = p; this.half = m.half; }
+      if (this.play && this.half === m.half) for (const r of this.play.R) if ((r.scored || r.out) && !this.play.undone && !this.has(r)) this.add(r, m.half, r.scored); this.play = p; this.half = m.half; this.clear(); }
     if (after && !p.undone) for (const r of p.R) if (!this.has(r) && st.rv?.pid !== r.pid && ((r.scored && !r.home) || (r.out && r.at > 1.1 && r.anim === 'out'))) this.add(r, m.half, r.scored);
     if (m.phase === 'after' && m.nextBatter && !p.battery && m.strikes >= 3 && m.pt > 0.8 && this.so !== m.pitchNo) { this.so = m.pitchNo; const L = m.batSide() === 'L'; this.add({ pid: m.batterPid(), x: L ? 1.08 : -1.08, z: 0.1, rot: L ? -Math.PI / 2 : Math.PI / 2, v: 0, out: true, bat: true }, m.half, false); } // 三振的打者自己走回去
     const now = new Set(p.R.map(r => r.pid)); this.L = this.L.filter(w => (w.r.scored || w.r.out) && !(p.undone && p.R.includes(w.r)) && (p.R.includes(w.r) || !now.has(w.pid)) && w.way.length);

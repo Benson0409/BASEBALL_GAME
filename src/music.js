@@ -41,6 +41,24 @@ export function themeStep(B, n, t) {
   const rush = sec === 'b' && bar === 15; if (sec === 'c' ? k % 2 === 0 || k === 5 : k === 0 || k === 3 || k === 4) B.kick(t, 0.75); if (k === 2 || k === 6 || (sec === 'b' && k % 2) || rush) B.snare(t, rush ? 0.25 + k * 0.035 : 0.42); if (rush) B.snare(t + d / 2, 0.25 + k * 0.035); B.hat(t, k % 2 ? 0.07 : 0.11); if (sec === 'c') B.hat(t + d / 2, 0.05);
   if (k === 0 && (bar === 2 || bar === 4 || bar === 16 || bar === 24)) B.crash(t, 0.32); if (sec === 'c' && bar % 4 === 3 && (k === 4 || k === 6) && bar !== 27) B.shout(t, 57, d * 1.6, 'o', 0.15); if (sec === 'i' && k === 6) B.shout(t, 57, d * 1.7, 'e', 0.13);
 }
+// ---------- 背景音樂：選單曲與球場曲，都是原創 ----------
+const bars = a => a.flatMap(b => b.split(' '));
+export const TRACKS = {
+  theme: THEME,
+  // 選單：C 大調、每分鐘 112 拍，輕快
+  menu: { pc: 0, len: 128, dt: 60 / 112 / 2, min: new Set(['A', 'E', 'D']), lead: 'synth', roots: 'C A F G C A F G F G E A F G C C'.split(' '), mel: bars(['E5 - G5 - A5 G5 E5 -', 'C5 - E5 - D5 C5 A4 -', 'A4 - C5 - F5 - E5 D5', 'D5 - - B4 D5 - G4 -', 'E5 - G5 - A5 G5 E5 -', 'C5 - E5 - A5 - G5 E5', 'F5 - A5 - G5 F5 E5 D5', 'D5 E5 D5 B4 G4 - - .', 'A5 - - G5 F5 - E5 F5', 'G5 - - F5 D5 - B4 -', 'G5 - - D5 E5 - D5 E5', 'E5 - - D5 C5 - A4 -', 'A4 C5 F5 A5 - G5 F5 -', 'G5 F5 D5 B4 - D5 F5 -', 'E5 - C5 E5 G5 - C6 -', 'C6 - - - . . G4 B4']) },
+  // 球場：G 大調、每分鐘 124 拍，風琴加跺腳拍手
+  park: { pc: 7, len: 128, dt: 60 / 124 / 2, min: new Set(['A', 'E', 'B']), lead: 'organ', roots: 'G G C D G E C D C D B E C D G G'.split(' '), mel: bars(['G4 B4 D5 - B4 - D5 -', 'G5 - D5 - B4 - - .', 'C5 E5 G5 - E5 - G5 -', 'F#5 - D5 - A4 - - .', 'G4 B4 D5 - B4 - D5 -', 'E5 - G5 - B5 - - .', 'A5 G5 E5 - C5 - E5 -', 'D5 - D5 E5 F#5 - - .', 'E5 - C5 E5 G5 - - .', 'F#5 - D5 F#5 A5 - - .', 'B5 - F#5 - D5 - - .', 'B5 A5 G5 - E5 - - .', 'C5 E5 G5 - C6 - B5 A5', 'A5 F#5 D5 - A4 - C5 -', 'B4 - D5 - G5 - B5 -', 'G5 - . . . . . .']) },
+};
+export const trackStep = id => (id === 'theme' ? themeStep : (B, n, t) => grooveStep(B, TRACKS[id], n, t));
+function grooveStep(B, S, n, t) {
+  const d = S.dt, bar = n >> 3, k = n % 8, R = S.roots[bar], root = N[R] + 36 + (N[R] < 4 ? 12 : 0), x = S.mel[n], org = S.lead === 'organ', mid3 = root + 24 - (root > 43 ? 12 : 0);
+  if (x !== '.' && x !== '-') { let L = 1; while (n + L < S.len && S.mel[n + L] === '-') L++; const m = note(x), q = L * d * 0.9; if (org) B.organ(t, m, q, 0.13); else { B.synth(t, m, q, 0.05); B.organ(t, m - 12, q, 0.05); } }
+  if (k === 2 || k === 6 || (!org && k === 5)) for (const c of [0, S.min.has(R) ? 3 : 4, 7]) B.organ(t, mid3 + c, d * 0.55, 0.035); // 反拍和弦
+  if (k === 0 || k === 4 || (!org && k === 3) || k === 7) B.bass(t, root + (k === 4 && org ? 7 : k === 7 ? 12 : 0), d * (k === 0 ? 1.6 : 0.8), 0.17);
+  if (org) { if (k === 0 || k === 1) B.taiko(t, k ? 0.3 : 0.4, 118); if (k === 4) B.clap(t, 0.26); if (bar % 4 === 3 && k === 6) B.clap(t, 0.2); }
+  else { if (k === 0 || k === 5) B.kick(t, 0.42); if (k === 2 || k === 6) B.clap(t, 0.2); B.hat(t, k % 2 ? 0.05 : 0.03); }
+}
 // ---------- 球員應援曲 ----------
 const PROG = [[5, 7, 4, 9], [9, 5, 7, 0], [0, 7, 9, 5], [5, 7, 9, 9], [0, 5, 7, 7], [9, 7, 5, 7], [0, 9, 5, 7], [2, 7, 0, 9]], MINOR = new Set([2, 4, 9]), SC = [0, 2, 4, 5, 7, 9, 11];
 const RH = ['x-x-x-xx', 'x--x--x-', 'xx-xx-x-', 'x-xxx-x-', 'x--xx-xx', 'x-x-xx-x', '-xx-x-x-', 'x-x--xx-', 'xxx-x-x-', 'x---x-x-', 'x--x-xx-', '-x-xx-x-'];

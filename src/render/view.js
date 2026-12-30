@@ -2,10 +2,10 @@
 import { vp } from '../screen.js';
 import * as THREE from 'three';
 import { createStadium } from './stadium.js';
-import { Character, cadence } from './characters.js';
+import { Character, cadence, setDecal } from './characters.js'; import { FINE } from './realm-ground.js';
 import { FX } from './fx.js';
 import { Post, makeEnv } from './post.js';
-import { MOUND } from '../engine/field.js';
+import { MOUND, BASES } from '../engine/field.js';
 import { PITCH } from '../engine/pitches.js';
 import { SQUAD, Towels } from './cheer.js';
 import { Stage } from './shows.js';
@@ -47,7 +47,7 @@ export function capture(m, st) {
   }
   for (const r of p.R) { if (st.leave?.has(r)) continue; if ((r === bat && swinging) || (r.out && r.at > 1.6 && r.anim === 'out' && st.rv?.pid !== r.pid)) continue; if (r.scored && !r.home && r.at > 2.4) continue; let { x, z } = r; if (r === bat && r.s < 0.14) { const k = 1 - r.s / 0.14; x += bx * k; z += 0.1 * k; } e.push({ k: 'r' + m.half + r.pid, s: m.half, pid: r.pid, role: 'r', x, z: z + (r.scored && !r.home ? 1.5 + r.at * 0.8 : 0), r: r.anim === 'lead' ? Math.atan2(-x, -z - 18) : r.rot, a: hr && r.anim === 'run' ? 'trot' : r.anim, t: r.at, fist: r === bat, jet: r.jet, sc: gi && r === bat ? 2.5 : undefined }); }
   if (st.leave) e.push(...st.leave.frames());
-  let star = null; const ce = st.cel; if (ce && m.phase === 'after') { const q = e.find(x => x.pid === ce.pid && x.role === ce.role); if (q) { q.y = undefined; q.a = ce.a; q.t = m.time - ce.t0; if (ce.r !== undefined) q.r = ce.r; q.cel = true; star = ce.cam && m.pt > 0.3 ? q : null; } }
+  let star = null; const ce = st.cel; if (ce && m.phase === 'after') { const q = e.find(x => x.pid === ce.pid && x.role === ce.role); if (q) { q.y = undefined; q.a = ce.a; q.t = m.time - ce.t0; if (ce.r !== undefined) q.r = ce.r; q.cel = true; offBag(q, m.time - ce.t0 + 0.12); star = ce.cam && m.pt > 0.3 ? q : null; } }
   if (st.rv?.out && !st.rv.call) { const q = e.find(x => x.pid === st.rv.pid && x.role === 'r'); if (q && q.a === 'out') { q.a = 'lead'; q.t = m.time; } } // 判決還沒定案，先不演出局
   if (st.umps) e.push(...umpFrames(st.umps)); if (star) front(e, star, m.pt);
   const b = m.ballPos({}); let hold = null, hand = 0; if (m.phase === 'set' || m.phase === 'windup') { hold = 'f' + D + p.f('P').pid; hand = m.phase === 'windup' && m.pt > 0.55 ? 1 : 0; } else if (p.holder && p.ball.mode === 'held' && (m.phase === 'live' || m.phase === 'after') && m.live !== undefined && (m.phase === 'live' || m.contact)) { hold = 'f' + D + p.holder.pid; hand = p.holder.anim === 'throw' ? 1 : 0; }
@@ -56,6 +56,8 @@ export function capture(m, st) {
   return { dom: domState(m), mg: magicState(m), vine: p.vine && p.t - p.vine.t < 0.7 ? { ...p.vine, k: (p.t - p.vine.t) / 0.7 } : null, b, hold, hand, e, ph: m.phase, tr: st.trail || 0, col: st.trailCol, t: m.time, fp: !!(m.pitch?.fire && ['windup', 'flight'].includes(m.phase)), sk, bh: !!b.hide, fb: m.fire[m.half] || !!(m.contact?.fire && m.phase === 'live') };
 }
 
+// 在壘上慶祝：往前跨一步離開壘包，腳才有地方踩
+function offBag(q, t) { const B = BASES.find((b, i) => i && Math.hypot(b.x - q.x, b.z - q.z) < 0.7); if (!B) return; const k = clamp(t / 0.4, 0, 1), u = k * k * (3 - 2 * k), d = 0.78 - ((q.x - B.x) * Math.sin(q.r) + (q.z - B.z) * Math.cos(q.r)); if (d > 0) { q.x += Math.sin(q.r) * d * u; q.z += Math.cos(q.r) * d * u; } }
 // 專屬慶祝的近景：把擋在鏡頭前、或貼在主角身上的人先請出畫面
 export const celCam = (q, t) => { const fx = Math.sin(q.r), fz = Math.cos(q.r), k = t * 0.35 - 0.5; return [q.x + fx * 4.7 + fz * k, q.z + fz * 4.7 - fx * k]; };
 function front(e, q, t) {
@@ -68,6 +70,9 @@ export function lerpFrame(A, B, u) {
   const e = B.e.map((q, i) => { let p = A.e[i]; if (!p || p.k !== q.k || p.role !== q.role) p = A.e.find(o => o.k === q.k && o.role === q.role); if (!p || Math.abs(p.x - q.x) + Math.abs(p.z - q.z) > 3) return q; const d = Math.atan2(Math.sin(q.r - p.r), Math.cos(q.r - p.r)); return { ...q, y: q.y || p.y ? L(p.y || 0, q.y || 0) : undefined, x: L(p.x, q.x), z: L(p.z, q.z), r: p.r + d * u, t: p.a === q.a && q.t >= p.t ? L(p.t, q.t) : Math.max(0, q.t - (1 - u) / 60) }; });
   return { ...B, b, e, t: L(A.t, B.t) };
 }
+// 腳邊有壘包時，把壘包位置換成人物自己的座標，腳就會踩在上面
+const bagOut = { x: 0, z: 0, a: 0, k: 1 };
+function bagAt(x, z, r, sc) { for (let i = 1; i < 4; i++) { const dx = BASES[i].x - x, dz = BASES[i].z - z; if (dx * dx + dz * dz < 1.2) { const s = Math.sin(r), c = Math.cos(r); bagOut.x = (dx * c - dz * s) / sc; bagOut.z = (dx * s + dz * c) / sc; bagOut.a = r; bagOut.k = sc; return bagOut; } } return null; }
 const W = 11; // 慣性回彈速率
 
 export class View {
@@ -91,7 +96,7 @@ export class View {
   get hiPx() { return MODEL[this.mq] ?? this.gfx.hi; }
   get show() { return this.sq ? +this.sq : this.gfx.show; }
   applyShow() { this.fx.k = [0.45, 1, 1.4][this.show]; }
-  setTier(t) { this.tier = t; this.gfx = GFX[t]; this.applyTier(); this.applyShow(); this.resize(); }
+  setTier(t) { this.tier = t; this.gfx = GFX[t]; FINE.value = t === 'low' ? 0 : 1; setDecal(t === 'low' || t === 'mid' ? 2 : 3); this.applyTier(); this.applyShow(); this.resize(); }
   applyTier() { const s = this.stad, g = this.gfx; if (!s) return; if (s.sun.shadow.mapSize.x !== g.shadow) { s.sun.shadow.mapSize.set(g.shadow, g.shadow); s.sun.shadow.map?.dispose(); s.sun.shadow.map = null; } }
   setStadium(theme, home, away, weather = null) {
     if (this.stad) { this.scene.remove(this.stad.group); this.stad.dispose(); } this.theme = theme; const s = (this.stad = createStadium({ theme, homeColors: home.colors, awayColors: away.colors, near: this.hiPx < 400, homeName: home.name, awayName: away.name, homeAbbr: home.abbr, awayAbbr: away.abbr, flag: home.abbr === 'TOR' ? 'ca' : { cpbl: 'tw', npb: 'jp', mlb: 'us' }[home.league] || 'tw', weather })); this.sky ||= new Sky(this.scene); this.wx = s.indoor ? null : weather; this.sky.set(this.wx, s.petals && !s.style.snow, this.tier === 'low' || this.phone); this.scene.add(s.group); this.scene.background = s.background; this.scene.fog = s.fog;
@@ -109,7 +114,7 @@ export class View {
     for (const [ei, e0] of F.e.entries()) {
       const e = e0, c = this.char(e); const [px, pz, dg] = this.follow(c, e, S[ei][0], S[ei][1], dt); c.used = true; const y = groundY(px, pz) + (e.y || 0), sc = e.sc || 1; c.group.position.set(px, y, pz); c.sc = c.rot === undefined ? (e.cl ? 0.15 : sc) : Math.abs(sc - (c.sc || 1)) < 0.004 ? sc : damp(c.sc || 1, sc, 7, dt); c.group.scale.setScalar(c.sc);
       if (!(hideC && e.role === 'c')) { const big = kpx / Math.max(1, Math.hypot(this.cam.position.x - px, this.cam.position.y - 1, this.cam.position.z - pz)), hp = this.hiPx, want = e.role === 'd' ? hp < 400 : c.hi ? big > hp * 0.75 : big > hp; if (want !== c.hi && (c.geos[want ? 1 : 0] || !built++)) c.detail(want); } if (c.rot === undefined) c.rot = e.r; let d = e.r - c.rot; d = Math.atan2(Math.sin(d), Math.cos(d)); c.rot += d * (1 - Math.exp(-({ dive: 26, throw: 22, slide: 24, jump: 20, field: 18, catch: 18 }[e.a] || 13) * dt)); c.group.rotation.y = c.rot; c.group.rotation.x = e.tb ? -e.tb * 14 : 0;
-      const reach = e.role === 'c' || e.role === 'f' ? (e.tg ? (this._tg ||= V()).set(e.tg.x, e.tg.y, e.tg.z) : F.hold ? null : bp) : null; c.apply({ anim: e.a, at: e.t, dt: dg, v: c.v, ph: c.ph, batSide: e.side, ld: e.ld, aimY: e.aim, ball: reach, reach: e.role === 'c' ? 2.4 : 2.0, fist: e.fist }); if (e.role === 'b') { c.bz = damp(c.bz || 1, e.bs || 1, 7, dt); if (c.bz > 1.01) c.bones[13].scale.set(c.bz, 1 + (c.bz - 1) * 0.22, c.bz); } if (F.hold === e.k && (e.role === 'f' || e.role === 'c')) holder = c;
+      const reach = e.role === 'c' || e.role === 'f' ? (e.tg ? (this._tg ||= V()).set(e.tg.x, e.tg.y, e.tg.z) : F.hold ? null : bp) : null; c.apply({ anim: e.a, at: e.t, dt: dg, v: c.v, ph: c.ph, batSide: e.side, ld: e.ld, aimY: e.aim, bag: bagAt(px, pz, c.rot, c.sc), ball: reach, reach: e.role === 'c' ? 2.4 : 2.0, fist: e.fist }); if (e.role === 'b') { c.bz = damp(c.bz || 1, e.bs || 1, 7, dt); if (c.bz > 1.01) c.bones[13].scale.set(c.bz, 1 + (c.bz - 1) * 0.22, c.bz); } if (F.hold === e.k && (e.role === 'f' || e.role === 'c')) holder = c;
       if (e.role === 'b' && e.a === 'swing' && e.t > 0.02 && e.t < 0.34) { c.group.updateMatrixWorld(true); this.fx.swoosh(c.batTip(this._b1 ||= V(), 0.86), c.batTip(this._b2 ||= V(), 0.42), F.fb); }
       c.group.visible = !(hideC && (e.role === 'c' || e.k === 'u0')); if (c.group.visible && n < 32) this.sh.setMatrixAt(n++, M.makeScale(c.sc, 1, c.sc).setPosition(px, y - (e.role === 'd' ? 0 : e.y || 0) + 0.025, pz));
       if (e.a === 'slide' && Math.random() < 0.5) this.fx.dust(e, 1, 0.8); if (e.a === 'dive' && e.t < 0.6 && e.t > 0.25 && Math.random() < 0.5) this.fx.grass(e, 2);

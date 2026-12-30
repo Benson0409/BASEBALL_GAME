@@ -1,6 +1,7 @@
 // 領域展開時的地面與看台：同一組開關傳給所有球場材質，從施放點往外一圈圈換成另一個世界
 import { Vector3, Color } from 'three';
 export const KINDS = ['', 'lava', 'sea', 'market', 'space', 'candy', 'thunder', 'forest', 'ice'];
+export const FINE = { value: 1 }; // 近看細節的開關：低畫質時關掉省電
 export const RU = { rK: { value: 0 }, rR: { value: 0 }, rT: { value: 0 }, rO: { value: new Vector3() }, rC: { value: new Color('#fff') }, rTop: { value: 1e4 } };
 const HEAD = `
   uniform int rK; uniform float rR, rT, rTop; uniform vec3 rO, rC; varying vec3 vRealm; vec3 rGlow = vec3(0.);

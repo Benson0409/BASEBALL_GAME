@@ -16,7 +16,7 @@ export const GROUPS = [
     { k: 'glow', h: '光暈', o: [['full', '一般'], ['soft', '柔和'], ['off', '關閉']] }, { k: 'shake', h: '畫面震動', o: YN() }, { k: 'buzz', h: '手機震動', o: YN(), phone: true, when: () => !!globalThis.navigator?.vibrate }, { k: 'showFps', h: '顯示幀數', o: YN('顯示', '隱藏') },
   ]],
   ['聲音', [
-    { k: 'volume', h: '總音量', r: 1 }, { k: 'mvol', h: '音樂音量', r: 1 }, { k: 'bgm', h: '主題曲', o: YN('播放') }, { k: 'ouen', h: '應援曲', o: YN('播放') }, { k: 'ann', h: '全壘打播報', o: YN('播放') },
+    { k: 'volume', h: '總音量', r: 1 }, { k: 'mvol', h: '音樂音量', r: 1 }, { k: 'bgm', h: '背景音樂', o: YN('播放') }, { k: 'ouen', h: '應援曲', o: YN('播放') }, { k: 'ann', h: '全壘打播報', o: YN('播放') },
   ]],
   ['演出', [
     { k: 'pregame', h: '賽前典禮', o: [['full', '完整'], ['short', '只看對戰'], ['', '略過']] }, { k: 'replay', h: '精彩重播', o: [['all', '安打與美技'], ['big', '長打與美技'], ['off', '關閉']] },

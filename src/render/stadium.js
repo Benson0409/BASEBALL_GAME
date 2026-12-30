@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BASES, MOUND, fenceDist, fenceH, setPark, parkInfo } from '../engine/field.js';
 import { LAYOUT, NEW_PARKS, deckAt, dressWall, lawnDeck, parkScenery, deckTrim } from './parks.js';
 import { placePoles, weatherStyle, addMountains, addTrees, addMesas, addWater, Flags } from './scenery.js';
-import { realmGround } from './realm-ground.js';
+import { realmGround, FINE } from './realm-ground.js';
 import { addCrowd } from './crowd.js';
 
 export const STADIUM_THEMES = [
@@ -194,6 +194,11 @@ class GeometryBatch {
   }
 }
 
+// 圓角軟墊：半邊長 a、高 h、圓角 r
+function cushion(a, h, r) {
+  const g = new THREE.ExtrudeGeometry((() => { const p = new THREE.Shape(), b = a - r, c = r * 0.9; p.moveTo(-b, -b + c); p.quadraticCurveTo(-b, -b, -b + c, -b); p.lineTo(b - c, -b); p.quadraticCurveTo(b, -b, b, -b + c); p.lineTo(b, b - c); p.quadraticCurveTo(b, b, b - c, b); p.lineTo(-b + c, b); p.quadraticCurveTo(-b, b, -b, b - c); p.closePath(); return p; })(), { depth: Math.max(0.002, h - r), bevelEnabled: true, bevelThickness: r, bevelSize: r, bevelSegments: 4, curveSegments: 5 });
+  return g.rotateX(-Math.PI / 2);
+}
 function flatShape(points, y = 0, holes = []) {
   const contour = (ring) => ring.map((point) => new THREE.Vector2(point.x, -point.z));
   const outline = new THREE.Shape(contour(points));
@@ -205,7 +210,7 @@ function curvedOutline(start, draw) {
   const path = new THREE.Shape();
   path.moveTo(...start);
   draw(path);
-  return path.getPoints(10).map(({ x, y }) => new THREE.Vector3(x, 0, y));
+  return path.getPoints(40).map(({ x, y }) => new THREE.Vector3(x, 0, y));
 }
 
 function soilAndDiamond() {
@@ -265,20 +270,40 @@ const MOW = {
   none: 'float s1 = .5, s2 = .5;',
 };
 function detailGround(material, kind, mow = 'check') {
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = (shader) => { shader.uniforms.fineK = FINE;
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGround;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vGround;
+      varying vec3 vGround; uniform float fineK;
       float gh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(gh(i), gh(i+vec2(1,0)), f.x), mix(gh(i+vec2(0,1)), gh(i+vec2(1,1)), f.x), f.y); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
       { vec2 g = vGround.xz; float big = gn(g*.17)*.6 + gn(g*.71)*.4; float fw = max(length(fwidth(g)), .0005);
       ${kind === 'grass' ? `${MOW[mow]} diffuseColor.rgb *= .87 + .115*s1 + .115*s2;
-        diffuseColor.rgb *= mix(vec3(.93,.97,.86), vec3(1.06,1.03,1.05), big); float f = gn(g*vec2(46.,46.)); diffuseColor.rgb *= 1. + (f-.5)*.34*clamp(1.-fw*26.,0.,1.);`
-    : `diffuseColor.rgb *= mix(vec3(.86,.83,.82), vec3(1.07,1.06,1.04), big); float rake = sin(length(g-vec2(0.,-18.44))*26. + gn(g*1.6)*5.); diffuseColor.rgb *= 1. + rake*.028*clamp(1.-fw*9.,0.,1.); float f = gn(g*38.)*.6+gn(g*91.)*.4; diffuseColor.rgb *= 1. + (f-.5)*.32*clamp(1.-fw*30.,0.,1.);`} }`);
+        diffuseColor.rgb *= mix(vec3(.94,.97,.89), vec3(1.05,1.03,1.03), big); float nr = clamp(1.-fw*26.,0.,1.)*fineK;
+        if (nr > 0.) { vec2 q = mat2(.8,.6,-.6,.8)*g; float t = texture2D(map, q*.43).g, u = texture2D(map, q*.43+vec2(.0035,.002)).g; diffuseColor.rgb *= 1. + ((t-.55)*.5 + (t-u)*.7)*nr; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*vec3(1.13,1.07,.82), smoothstep(.62,.85,t)*.4*nr); }`
+    : `diffuseColor.rgb *= mix(vec3(.86,.83,.82), vec3(1.07,1.06,1.04), big); float rake = sin(length(g-vec2(0.,-18.44))*26. + gn(g*1.6)*5.); diffuseColor.rgb *= 1. + rake*.028*clamp(1.-fw*9.,0.,1.); float f = gn(g*38.); float nr = clamp(1.-fw*30.,0.,1.)*fineK; diffuseColor.rgb *= 1. + (f-.5)*.2*nr;
+        vec2 hp = g-vec2(0.,-.4), mp = g-vec2(0.,-18.44); float busy = max(smoothstep(3.6,1.2,length(hp)), smoothstep(1.5,.5,length(mp*vec2(1.,.8)-vec2(0.,.35)))); // 本壘與投手板附近：澆過水、踩得比較深
+        diffuseColor.rgb *= mix(vec3(1.), vec3(.87,.85,.85), busy*(.65+.35*gn(g*2.3)));
+        float md = clamp(1.-fw*12.,0.,1.)*fineK; if (md > 0.) { float a = gn(g*vec2(7.,11.)), b = gn(g*vec2(7.,11.)+vec2(.35,.5)); diffuseColor.rgb *= 1. + (a-b)*(.10+.28*busy)*md; }
+        if (nr > 0.) { vec2 q = mat2(.8,.6,-.6,.8)*g*.47; float s1 = texture2D(map, q).g, s2 = texture2D(map, q+vec2(.003,.0025)).g; diffuseColor.rgb *= 1. + ((s1-s2)*1.1 + (s1-.6)*.5)*nr; }`} }`);
   };
   material.customProgramCacheKey = () => 'ground-' + kind + mow;
   return material;
+}
+
+// 石灰線：粉末有濃淡，近看會透出底下的紅土
+function chalkMaterial() {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vChalk;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvChalk = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vChalk; float ch(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float cn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(ch(i), ch(i+vec2(1,0)), f.x), mix(ch(i+vec2(0,1)), ch(i+vec2(1,1)), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      { vec2 g = vChalk.xz; float nr = clamp(1.-max(length(fwidth(g)), .0005)*24., 0., 1.); if (nr > 0.) { float a = cn(g*62.)*.6 + cn(g*23.)*.4; if (a < .30*nr) discard; diffuseColor.rgb *= mix(1., .84 + .2*a, nr); } }`);
+  };
+  m.customProgramCacheKey = () => 'chalk';
+  return m;
 }
 
 function terrainUV(geometry, size, angle) {
@@ -343,6 +368,15 @@ function addField(ctx, theme, outline, angles) {
   mesh('外野與界外草皮', terrainUV(flatShape(outerTurf, 0, [skin, warningOutline]), 6, 0.29), grass).receiveShadow = true;
   mesh('內野草皮', terrainUV(flatShape(diamond), 6, 0.29), grass).receiveShadow = true;
   mesh('內野紅土', terrainUV(flatShape(skin, 0, [diamond]), 5, 0.3), ctx.look.turf ? grass : clay).receiveShadow = true;
+  if (!ctx.look.turf) { // 草皮邊緣：有厚度的草緣和一道土壤陰影，草和土不再像兩張紙拼起來
+    const lip = new GeometryBatch(), soil = new THREE.Color(theme.clay).multiplyScalar(0.62).getHex(), leaf = new THREE.Color(theme.grass).multiplyScalar(0.42).getHex(), blade = new THREE.Color(theme.grass).multiplyScalar(0.62).getHex(), rnd = randomSequence(77);
+    const edge = (ring, sign) => { const pts = []; for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length], d = a.distanceTo(b), n = Math.max(1, Math.round(d / 0.45)); if (d < 1e-4) continue; for (let k = 0; k < n; k++) pts.push(a.clone().lerp(b, k / n)); }
+      let area = 0; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; area += a.x * b.z - b.x * a.z; } const w = Math.sign(area) * sign, N = pts.length, j = pts.map(() => 0.75 + rnd() * 0.5);
+      const at = (i, off, y) => { const p = pts[(i + N) % N], a = pts[(i - 1 + N) % N], b = pts[(i + 1) % N], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return new THREE.Vector3(p.x + ((b.z - a.z) / l) * off * w, y, p.z - ((b.x - a.x) / l) * off * w); };
+      for (let i = 0; i < N; i++) for (const [o0, y0, o1, y1, c] of [[0.05, 0.004, 0, 0.005, soil], [0, 0.005, -0.03, 0.022, leaf], [-0.03, 0.022, -0.14, 0.003, blade]]) { const k = j[i], m = j[(i + 1) % N], q = [at(i, o0 * k, y0), at(i + 1, o0 * m, y0), at(i + 1, o1 * m, y1), at(i, o1 * k, y1)]; if (w > 0) q.reverse(); lip.quad(...q, c); } };
+    if (!ctx.look.soil) edge(diamond, 1); edge(skin, -1);
+    mesh('草皮邊緣', lip.geometry(), realmGround(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 0)).receiveShadow = true;
+  }
   if (ctx.look.soil) mesh('全紅土內野', terrainUV(flatShape(diamond, 0.004), 5, 0.3), clay).receiveShadow = true; // 內野不鋪草
   if (ctx.look.turf) { // 人工草皮：只有本壘與壘包旁挖開鋪土
     const ring = (x, z, r) => samples(36, (i) => new THREE.Vector3(x + Math.sin(i * TAU / 36) * r, 0, z - Math.cos(i * TAU / 36) * r)), pits = [flatShape(ring(0, -0.4, 4), 0.006)];
@@ -387,8 +421,8 @@ function addField(ctx, theme, outline, angles) {
 
   const bases = new GeometryBatch();
   for (const { x, z } of BASES.slice(1)) {
-    const bag = new THREE.CylinderGeometry(0.242, 0.265, 0.112, 4, 1, false, Math.PI / 4);
-    bases.add(bag.translate(x, 0.059, z), CHALK);
+    // 壘包：邊角圓滑、上緣微收，方向和壘線平行；四周一圈深色底座
+    bases.add(cushion(0.2, 0.1, 0.035).rotateY(Math.PI / 4).translate(x, 0, z), CHALK); bases.add(cushion(0.212, 0.022, 0.01).rotateY(Math.PI / 4).translate(x, 0, z), 0xb9b2a2);
   }
   const plate = [[0, 0], [0.216, -0.216], [0.216, -0.432], [-0.216, -0.432], [-0.216, -0.216]];
   bases.add(flatShape(plate.map(([x, z]) => new THREE.Vector3(x, 0, z)), 0.019), CHALK);
@@ -493,6 +527,10 @@ function addFence(ctx, theme, angles) {
       b.clone().setY(high), a.clone().setY(high), color);
     face(0, 0.27, tint(theme.wall, 0.65));
     face(0.27, FENCE_H - 0.13, tint(theme.wall, i % 3 === 0 ? 0.93 : 1.03));
+    if (i % 2 === 0 && !['ivy', 'wood'].includes(ctx.look.style)) { // 護墊的直向接縫：一道暗縫加一道受光邊
+      const e = b.clone().sub(a).normalize(), f0 = fencePoint(angle, -0.012), seam = (o, w, c) => { const p = f0.clone().addScaledVector(e, o), q = p.clone().addScaledVector(e, w); building.quad(p.clone().setY(0.27), q.clone().setY(0.27), q.clone().setY(FENCE_H - 0.13), p.clone().setY(FENCE_H - 0.13), c); };
+      seam(0, 0.05, tint(theme.wall, 0.62)); seam(0.05, 0.035, tint(theme.wall, 1.22));
+    }
     accents.quad(a.clone().setY(FENCE_H - 0.13), b.clone().setY(FENCE_H - 0.13),
       b.clone().setY(FENCE_H), a.clone().setY(FENCE_H), FOUL_YELLOW);
     accents.quad(a.clone().setY(FENCE_H), b.clone().setY(FENCE_H),
@@ -734,11 +772,24 @@ function addTeamAreas(ctx, theme, palettes) {
     ctx.building.box(bench.x, 0.49, bench.z, length - 1.85, 0.22, 0.76, theme.trim, yaw);
     ctx.building.box(bench.x, 0.36, bench.z, length - 2.5, 0.28, 0.5, theme.facade, yaw);
     const floor = shifted(midpoint, 2.05, 0);
-    ctx.building.box(floor.x, -0.035, floor.z, length + 0.14, 0.092, 4.15, theme.steps, yaw);
+    ctx.building.box(floor.x, -0.035, floor.z, length + 0.14, 0.092, 4.15, tint(theme.steps, 0.7), yaw);
     for (const fraction of [0.025, 0.33, 0.67, 0.975]) {
       const post = a.clone().lerp(b, fraction);
       ctx.building.beam(post, post.clone().setY(2.4), 0.12, wall);
     }
+    const pt = (f, off, y = 0) => shifted(a.clone().lerp(b, f), off, y), dark = tint(wall, 0.72), line = (f0, f1, off, y, h, d, c) => ctx.building.slab(pt(f0, off), pt(f1, off), y, h, d, c);
+    // 屋頂的壓條與收邊、背牆的壁柱與隊色帶（從場邊鏡頭看得到背面）
+    for (let i = 0; i <= 8; i++) { const f = 0.01 + (i / 8) * 0.98; ctx.building.beam(pt(f, -0.2, 2.755), pt(f, 4.05, 2.755), 0.09, tint(secondary, 0.88), 0.05); }
+    for (let i = 0; i <= 6; i++) ctx.building.beam(pt(i / 6, 4.17, 0), pt(i / 6, 4.17, 2.38), 0.2, dark, 0.12);
+    line(0, 1, 4.16, 0.2, 0.4, 0.1, dark); line(0, 1, 4.16, 1.72, 0.3, 0.06, primary); line(0, 1, 4.16, 1.5, 0.05, 0.07, accent); line(0, 1, 4.16, 2.3, 0.12, 0.12, dark);
+    for (const e of [a, b]) { const eb = shifted(e, 4, 0), o = e.clone().sub(midpoint).setY(0).normalize().multiplyScalar(0.1), p = e.clone().add(o), q = eb.clone().add(o); for (const [y, h, c] of [[0.13, 0.26, dark], [1.66, 0.1, accent], [1.8, 0.05, 0xf4efe2]]) ctx.building.slab(p, q, y, h, 0.04, c); } // 側牆踢腳與隊色飾條
+    // 裡面：隊色背板、頭盔架、球棒架、飲水桶
+    line(0.02, 0.98, 3.83, 1.2, 1.9, 0.03, tint(primary, 0.8)); line(0.06, 0.94, 3.68, 1.5, 0.045, 0.32, tint(theme.trim, 0.8));
+    for (let i = 0; i < 10; i++) { const h = pt(0.1 + i * 0.088, 3.68); ctx.building.add(new THREE.SphereGeometry(0.135, 14, 8, 0, TAU, 0, Math.PI * 0.56).translate(h.x, 1.55, h.z), primary); ctx.building.box(h.x - inset.x * 0.13, 1.56, h.z - inset.z * 0.13, 0.17, 0.02, 0.1, secondary, yaw); }
+    for (let i = 0; i < 9; i++) { const f = 0.035 + i * 0.011, c = [0x2b2622, 0xb98a55, 0x7d4a2a][i % 3]; ctx.building.beam(pt(f, 0.72, 0.1), pt(f, 0.86, 0.78), 0.055, c); ctx.building.beam(pt(f, 0.86, 0.78), pt(f, 0.91, 1.02), 0.03, c); }
+    line(0.028, 0.13, 0.94, 0.62, 0.07, 0.07, dark); const jug = pt(0.94, 1.1); ctx.building.add(new THREE.CylinderGeometry(0.2, 0.18, 0.46, 18).translate(jug.x, 0.78, jug.z), 0xe08a3c); ctx.building.add(new THREE.CylinderGeometry(0.21, 0.21, 0.08, 18).translate(jug.x, 1.04, jug.z), 0xf4efe2); ctx.building.box(jug.x, 0.28, jug.z, 0.5, 0.54, 0.5, dark, yaw);
+    // 前緣護欄：上下兩根橫桿、中間細柱，頂端包護墊
+    for (const [f0, f1] of [[0.06, 0.31], [0.69, 0.94]]) { line(f0, f1, 0, 0.12, 0.05, 0.05, dark); for (let i = 0; i <= 6; i++) { const f = f0 + (f1 - f0) * (i / 6); ctx.building.beam(pt(f, 0, 0), pt(f, 0, 0.84), 0.035, dark); } line(f0, f1, 0, 0.93, 0.1, 0.17, tint(primary, 1.12)); }
     ctx.building.slab(a.clone().lerp(b, 0.06), a.clone().lerp(b, 0.31), 0.86, 0.085, 0.095, primary);
     ctx.building.slab(a.clone().lerp(b, 0.69), a.clone().lerp(b, 0.94), 0.86, 0.085, 0.095, primary);
 
@@ -950,21 +1001,27 @@ function addSkyline(ctx, random, night) {
       x += width + 1.8 + random() * 5;
     }
   }
-  ctx.mesh('遠景天際線', skyline.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true }));
+  const city = skyline.geometry(); if (!night) { const P = city.attributes.position, C = city.attributes.color, haze = new THREE.Color(ctx.haze ?? 0xcfe0e8), c = new THREE.Color(); for (let i = 0; i < P.count; i++) { c.fromBufferAttribute(C, i).lerp(haze, 0.5 * (1 - THREE.MathUtils.smoothstep(P.getY(i), 2, 30)) + (P.getZ(i) < -205 ? 0.2 : 0)); C.setXYZ(i, c.r, c.g, c.b); } } // 越低、越遠越淡，有空氣感
+  ctx.mesh('遠景天際線', city, new THREE.MeshBasicMaterial({ vertexColors: true }));
 }
 
 function addClouds(ctx, random, grey = 0) {
+  // 圓潤的積雲：頂部受光偏暖白、底部是柔和的藍灰，底面壓平
   const clouds = new GeometryBatch();
   const locations = [[-147, 46, -186], [-81, 71, -228], [-7, 50, -208], [77, 64, -220],
     [136, 46, -180], [170, 56, -90], [-181, 59, -94], [67, 45, 118], [-115, 52, 86]];
+  const grim = new THREE.Color(0x76828b), top = new THREE.Color(0xfffaf0).lerp(grim, grey), low = new THREE.Color(0xbcd2e0).lerp(grim, Math.min(1, grey * 1.15)), c = new THREE.Color(); if (ctx.id === 'sunset') { top.set(0xffe0bd).lerp(grim, grey); low.set(0xd08f86).lerp(grim, grey); }
   for (const [x, y, z] of locations) {
-    for (let i = 0; i < 6; i++) {
-      const px = x + (i - 2.5) * 7 + random() * 5;
-      const py = y + Math.sin(i * Math.PI / 5) * 4 + random() * 2;
-      const pz = z + random() * 5;
-      clouds.add(new THREE.SphereGeometry(1, 9, 6)
-        .scale(7 + random() * 5, 3.8 + random() * 3.7, 5.1 + random() * 3)
-        .translate(px, py, pz), new THREE.Color(i % 2 ? 0xfff8ec : 0xe1eef2).lerp(new THREE.Color(0x76828b), grey).getHex());
+    const size = 0.85 + random() * 0.4, puffs = [];
+    for (let i = 0; i < 7; i++) { const u = i / 6 * 2 - 1, k = 1 - u * u * 0.62; puffs.push([u * 19 + (random() - 0.5) * 3, k * 2.4 * (0.7 + random() * 0.6), (random() - 0.5) * 5, 5 + k * 4.2 + random() * 1.6]); }
+    for (let i = 0; i < 4; i++) puffs.push([(random() - 0.5) * 18, 5 + random() * 3.4, 1 + random() * 3, 4 + random() * 2.6]);
+    const yaw = Math.atan2(-x, -z);
+    for (const [px, py, pz, r] of puffs) {
+      const g = new THREE.SphereGeometry(r * size, ctx.fine ? 20 : 14, ctx.fine ? 13 : 9), P = g.attributes.position;
+      for (let i = 0; i < P.count; i++) { let h = P.getY(i) * 0.82 + py * size; if (h < -2.2) h = -2.2 + (h + 2.2) * 0.16; P.setXYZ(i, P.getX(i) + px * size, h, P.getZ(i) * 0.8 + pz * size); }
+      clouds.add(g.rotateY(yaw).translate(x, y, z), 0xffffff);
+      const q = clouds.parts[clouds.parts.length - 1], Q = q.attributes.position, C = q.attributes.color;
+      for (let i = 0; i < Q.count; i++) { const h = THREE.MathUtils.smoothstep(Q.getY(i) - y, -2.6, 10 * size); c.copy(low).lerp(top, h ** 0.8); C.setXYZ(i, c.r, c.g, c.b); }
     }
   }
   return ctx.mesh('晴天積雲', clouds.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
@@ -1107,7 +1164,7 @@ export function createStadium({ near: fine = true, weather = null, flag = 'us', 
   const random = randomSequence(1959);
   const textures = new Set();
   const ctx = {
-    group, textures, id, look: LAYOUT[id] || {},
+    group, textures, id, fine, look: LAYOUT[id] || {},
     building: new GeometryBatch(),
     playing: new GeometryBatch(),
     accents: new GeometryBatch(),
@@ -1144,7 +1201,7 @@ export function createStadium({ near: fine = true, weather = null, flag = 'us', 
   } else {
     const lamp = (s) => { const p = fencePoint(s * 0.62, 31); return [p.x, p.z, 31]; };
     if (id !== 'corn') addTowers(ctx, style, [lamp(-1), lamp(1), [-49, 5, 29], [49, 5, 29]]);
-    if (['classic', 'night', 'sakura', 'sunset', 'monster', 'avenue', 'river', 'market'].includes(id)) addSkyline(ctx, random, style.night);
+    if (['classic', 'night', 'sakura', 'sunset', 'monster', 'avenue', 'river', 'market'].includes(id)) { ctx.haze = new THREE.Color(style.horizon).getHex(); addSkyline(ctx, random, style.night); }
     const far = new GeometryBatch(), haze = c => (style.snow ? 0xe8eff1 : c);
     if (id === 'night') addHarbor(ctx, random);
     if (id === 'mountain') { addMountains(ctx, far, random, { near: haze(0x4d7d56), far: 0x9fbccb, snow: true }); addTrees(ctx, far, random, 'pine', { n: 120, colors: style.snow ? [0xdfe9e8, 0xc3d5d0] : [0x2f6a45, 0x3a7a4c, 0x28583f] }); }
@@ -1163,7 +1220,7 @@ export function createStadium({ near: fine = true, weather = null, flag = 'us', 
   }
 
   ctx.mesh('看台與球場設施', ctx.building.geometry(), realmGround(new THREE.MeshLambertMaterial({ vertexColors: true }), 2));
-  ctx.mesh('內野白線', ctx.playing.geometry(), ctx.lambert).receiveShadow = true;
+  ctx.mesh('內野白線', ctx.playing.geometry(), chalkMaterial()).receiveShadow = true;
   ctx.mesh('燈光、牆頂黃線與標竿', ctx.accents.geometry(), realmGround(new THREE.MeshBasicMaterial({ vertexColors: true }), 4));
 
   const sun = new THREE.DirectionalLight(style.sunlight, style.sunPower * 0.88);

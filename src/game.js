@@ -244,6 +244,8 @@ export class Game {
     if (!this.F) this.F = capture(m, this.st); this.G = this.board ? this.F : lerpFrame(this.F0, this.F, Math.min(1, this.acc / DT)); this.camera(dt); this.markers(); this.fireworks(dt); v.draw(this.G, dt, { hideC: this.hideC }); this.ui();
     if (m.over && (this.overT -= dt) <= 0) this.finish();
   }
+  // 比賽中的背景音樂：賽前播主題曲，沒有應援曲的空檔播球場曲，比賽結束播主題曲
+  tune() { if (this.mode === 'pre') return this.pre?.tune ? 'theme' : null; if (this.m?.over) return 'theme'; return this.okey ? null : 'park'; }
   // 打者應援曲：整個打席不中斷，球打出去後轉小聲陪著跑壘，下一位打者上場才換歌
   music() {
     const m = this.m, P = m.phase, go = this.set.ouen && !m.over && this.introT <= 0 && !['show', 'pre'].includes(this.mode); if (!go) { this.okey = null; audio.ouen(null); return; }
