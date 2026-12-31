@@ -25,3 +25,4 @@
 - [x] 1.8.5（2026-12-30）：手機介面依寬高與瀏海縮放（hud.js 的 size、src/ui/phone.css）、按鈕聲與背景音樂（audio.js 的 press、bgm）、球衣與球場貼圖升級（characters.js、stadium.js、realm-ground.js）、慶祝與全壘打後的站位
 - [x] 1.9.0（2026-12-30）：自製球員與球隊（src/ui/mine.js、maker.js）、球威影響打擊、臉型依本人調整、手臂關節範圍（characters.js 的 arm、scripts/check-arm.mjs）、頭髮鬍子眼鏡貼合（body.js 的 hangMesh、ropeMesh、bagMesh）
 - [x] 1.9.1（2026-12-30）：手機投手與打者名牌不再重疊（hud.css、phone.css 的 .pl，hud.js 的 slide、ptm）
+- [x] 1.10.0（2026-12-31）：自製球員與球隊的備份、分享與匯入（src/ui/backup.js、menus.js 的 showBackup）
