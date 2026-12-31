@@ -71,6 +71,63 @@ async function reproduce(menusURL, fixtureURL, selected) {
   }
 
   const cases = {
+    async backup() {
+      localStorage.clear();
+      const pkey = 'bb.mine.v1', snap = () => JSON.stringify([localStorage.getItem(pkey), localStorage.getItem(key)]);
+      const view = await openMenu();
+      const open = v => { v.click('自製球員與球隊'); v.click('備份與匯入'); };
+      open(view);
+      check(view.button('存成檔案').disabled, 'Nothing to back up yet');
+      view.click('回球員與球隊');
+      view.click('製作球員'); view.input('名字', '備份王'); view.click('儲存球員'); view.click('回主選單');
+      openTeams(view); view.click('建立球隊'); view.click('補滿空位'); view.input('隊名', '備份隊'); view.input('縮寫', 'BK'); view.click('儲存球隊');
+      const original = snap();
+      view.click('備份與匯入');
+      let blob, name;
+      const win = view.frame.contentWindow;
+      win.URL.createObjectURL = file => { blob = file; return 'blob:test'; };
+      win.HTMLAnchorElement.prototype.click = function () { name = this.download; };
+      view.click('存成檔案');
+      check(blob && /^棒球大亂鬥備份-\d{4}-\d\d-\d\d\.txt$/.test(name), 'Backup file is wrong: ' + name);
+      const text = await blob.text();
+      const choose = async (v, body) => {
+        const w = v.frame.contentWindow, data = new w.DataTransfer(), input = v.doc.querySelector('input[type=file]');
+        data.items.add(new w.File([body], 'a.txt', { type: 'text/plain' }));
+        v.doc.querySelector('.mn-status').textContent = ''; input.files = data.files; input.dispatchEvent(new w.Event('change'));
+        for (let i = 0; i < 200 && !v.doc.querySelector('.mn-import') && !v.doc.querySelector('.mn-status').textContent; i++) await new Promise(resolve => setTimeout(resolve, 10));
+      };
+      const message = v => v.doc.querySelector('.mn-status').textContent;
+      localStorage.clear();
+      const next = await openMenu();
+      open(next);
+      for (const [bad, want] of [['', '讀不懂'], ['{oops', '讀不懂'], ['[]', '這不是'], ['{"app":"BASEBALL_GAME","kind":"mine","v":2,"players":[],"teams":[]}', '較新的版本'], ['{"app":"BASEBALL_GAME","kind":"mine","v":1,"players":[null],"teams":[7]}', '沒有可以匯入'], ['x'.repeat(3000001), '太大']]) {
+        await choose(next, bad);
+        check(message(next).includes(want), `Bad file message: ${message(next)}`);
+      }
+      check(localStorage.length === 0, 'A bad file must not write anything');
+      await choose(next, '\uFEFF' + text);
+      check(next.doc.querySelectorAll('.mk-in.is-new').length === 2, 'Preview should list one player and one team');
+      check(localStorage.length === 0, 'Preview must not write anything');
+      next.click('全部加入');
+      check(snap() === original, 'Restored data differs: ' + snap() + original);
+      check(message(next).includes('1 位球員、1 支球隊'), message(next));
+      next.click('備份與匯入'); await choose(next, text);
+      check(next.doc.querySelectorAll('.is-same').length === 2 && !next.button('全部加入'), 'Same data must not be added twice');
+      next.click('取消');
+      const changed = JSON.parse(localStorage.getItem(pkey)); changed[0].num = 77 === changed[0].num ? 78 : 77; changed.push({ ...changed[0], id: 'mine-other0', name: '留下來' }); localStorage.setItem(pkey, JSON.stringify(changed));
+      const third = await openMenu(); open(third); await choose(third, text);
+      check(third.doc.querySelectorAll('.is-diff').length === 1 && !third.button('只加新的'), 'One player should differ');
+      const put = third.frame.contentWindow.Storage.prototype, real = put.setItem, held = snap(); let writes = 0;
+      put.setItem = function (...a) { if (++writes === 2) throw new Error('full'); return real.apply(this, a); };
+      third.click('全部用備份的'); put.setItem = real;
+      check(snap() === held && message(third).includes('沒有匯入'), 'A failed import must be undone');
+      third.click('全部用備份的');
+      const after = JSON.parse(localStorage.getItem(pkey));
+      check(after.length === 2 && after[0].num === JSON.parse(text).players[0].num && after[1].name === '留下來', 'Overwrite should only replace the same player');
+      check(![view, next, third].some(v => v.errors.length), 'Unexpected browser error');
+      localStorage.clear();
+      return { file: name, restored: true };
+    },
     async 'custom-player'() {
       localStorage.removeItem('bb.mine.v1');
       const view = await openMenu();
@@ -184,7 +241,7 @@ async function reproduce(menusURL, fixtureURL, selected) {
   };
 
   try {
-    for (const name of selected.length ? selected : ['corrupt-order', 'stale-save', 'menu-controls', 'custom-player']) {
+    for (const name of selected.length ? selected : ['corrupt-order', 'stale-save', 'menu-controls', 'custom-player', 'backup']) {
       report.textContent += `${name} ${JSON.stringify(await cases[name]())}\n`;
     }
     report.dataset.status = 'reproduced';
@@ -196,7 +253,7 @@ async function reproduce(menusURL, fixtureURL, selected) {
 
 const skillsURL = moduleURL(await read('../src/engine/skills.js'));
 const mineURL = moduleURL(await read('../src/ui/mine.js'));
-const menusURL = moduleURL(menus.replace('./mine.js', mineURL).replace('./maker.js', moduleURL((await read('../src/ui/maker.js')).replace('./mine.js', mineURL))).replace("import './menus.css';", '').replace('./picker.js', moduleURL((await read('../src/ui/picker.js')).replace('../screen.js', moduleURL(await read('../src/screen.js'))))).replace('./lineup.js', moduleURL(lineup)).replace('./settings.js', moduleURL(await read('../src/ui/settings.js'))).replace('../engine/weather.js', moduleURL(await read('../src/engine/weather.js'))).replace('../engine/skills.js', skillsURL).replace('./skill-icons.js', moduleURL(await read('../src/ui/skill-icons.js'))).replace('../engine/signature.js', moduleURL((await read('../src/engine/signature.js')).replace('./skills.js', skillsURL))));
+const menusURL = moduleURL(menus.replace('./mine.js', mineURL).replace('./backup.js', moduleURL((await read('../src/ui/backup.js')).replace('./mine.js', mineURL))).replace('./maker.js', moduleURL((await read('../src/ui/maker.js')).replace('./mine.js', mineURL))).replace("import './menus.css';", '').replace('./picker.js', moduleURL((await read('../src/ui/picker.js')).replace('../screen.js', moduleURL(await read('../src/screen.js'))))).replace('./lineup.js', moduleURL(lineup)).replace('./settings.js', moduleURL(await read('../src/ui/settings.js'))).replace('../engine/weather.js', moduleURL(await read('../src/engine/weather.js'))).replace('../engine/skills.js', skillsURL).replace('./skill-icons.js', moduleURL(await read('../src/ui/skill-icons.js'))).replace('../engine/signature.js', moduleURL((await read('../src/engine/signature.js')).replace('./skills.js', skillsURL))));
 const html = `<!doctype html><meta charset="utf-8"><output></output><script type="module">
 await (${reproduce})(${JSON.stringify(menusURL)}, ${JSON.stringify(moduleURL(fixture))}, ${JSON.stringify(process.argv.slice(2))});
 </script>`;

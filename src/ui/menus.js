@@ -7,6 +7,7 @@ import { picker, closePicker } from './picker.js';
 import { WX_CHOICES } from '../engine/weather.js';
 import { allStarLineup, autoAllStar, autoLineup, fixTwin, validateLineup } from './lineup.js';
 import * as mine from './mine.js';
+import * as backup from './backup.js';
 import { createMaker } from './maker.js';
 
 const storageKey = 'bb.allstar.v1';
@@ -567,7 +568,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
     const feedback = status(note || (players ? createdError : storageError));
     let pendingDelete;
     const tabs = el('div', 'mn-segments mk-hub', ...[['players', `球員　${created.length}`], ['teams', `球隊　${saved.length}`]].map(([id, name]) =>
-      button(name, () => { showSaved(id); view.querySelector('.mk-hub [aria-pressed=true]')?.focus({ preventScroll: true }); }, { pressed: id === tab })));
+      button(name, () => { showSaved(id); view.querySelector('.mk-hub [aria-pressed=true]')?.focus({ preventScroll: true }); }, { pressed: id === tab })), button('備份與匯入', () => showBackup(), { className: 'mk-bak' }));
 
     const inTeams = id => saved.filter(team => team.pids.some(pid => pid === id || pid === `${id}p`)).map(team => team.name).join('、');
     function row(item, identity, detail, onEdit, onDelete, focusId, control) {
@@ -614,6 +615,95 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
     refresh();
     screen('saved', '自製球員與球隊', el('div', '', tabs, list), el('div', 'mn-footer-row', feedback, el('div', 'mk-foot',
       players && created.length ? button('建立球隊', () => showStarEditor()) : null, add)));
+  }
+
+  // 備份與匯入：同一頁存檔、分享、選檔案
+  function showBackup(note = '') {
+    try { saved = readSaved(); created = mine.read(); } catch { /* 沿用目前清單 */ }
+    const feedback = status(note);
+    const empty = !created.length && !saved.length;
+    const make = () => new File([backup.pack(created, saved)], backup.fileName(), { type: 'text/plain' });
+    const download = () => {
+      const file = make(), link = el('a', ''), url = URL.createObjectURL(file);
+      link.href = url; link.download = file.name; link.hidden = true; view.append(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      feedback.textContent = `已存成「${file.name}」，請到下載的檔案裡查看。`;
+    };
+    let canShare = false;
+    try { canShare = document.documentElement.classList.contains('touch') && Boolean(navigator.canShare?.({ files: [make()] })); } catch { /* 不支援分享檔案 */ }
+    const share = () => {
+      navigator.share({ files: [make()] }).then(() => { feedback.textContent = '備份檔已交給你選的 App。'; }, error => {
+        if (error?.name !== 'AbortError') feedback.textContent = '這台裝置不能直接分享，請改用「存成檔案」。';
+      });
+    };
+    const input = el('input', '');
+    input.type = 'file'; input.accept = '.txt,.json,text/plain,application/json'; input.hidden = true;
+    input.addEventListener('change', async () => {
+      const file = input.files?.[0];
+      input.value = '';
+      if (!file) return;
+      try {
+        if (backup.tooBig(file.size)) throw new Error('這個檔案太大，不是棒球大亂鬥的備份檔。');
+        const data = backup.unpack(await file.text());
+        if (input.isConnected) showImport(data);
+      } catch (error) {
+        feedback.textContent = /[\u4e00-\u9fff]/.test(error.message) ? error.message : '無法讀取這個檔案，請再選一次。';
+      }
+    });
+    const row = (...items) => el('div', 'mk-chips', ...items);
+    screen('backup', '備份與匯入', el('div', 'mk-two mk-backup',
+      el('section', '', el('h2', 'mn-section-heading', '備份'),
+        el('p', '', empty ? '還沒有自製球員或球隊，做好後就能在這裡備份。' : `把 ${created.length} 位球員和 ${saved.length} 支球隊存成一個檔案。換裝置時帶過去，或傳給朋友。`),
+        row(canShare ? button('分享', share, { className: 'mn-primary', disabled: empty }) : null, button('存成檔案', download, { className: canShare ? '' : 'mn-primary', disabled: empty }))),
+      el('section', '', el('h2', 'mn-section-heading', '匯入'),
+        el('p', '', '選擇備份檔，先看內容再決定要不要加入。目前的球員和球隊不會被刪掉。'),
+        row(button('選擇備份檔', () => input.click()), input))),
+    el('div', 'mn-footer-row', feedback), () => showSaved(), '回球員與球隊');
+  }
+
+  function showImport(data) {
+    const players = backup.compare(created, data.players, mine.clean);
+    const teams = backup.compare(saved, data.teams, backup.cleanTeam);
+    const all = [...players, ...teams];
+    const count = state => all.filter(q => q.state === state).length;
+    const label = { new: '新的', diff: '已經有，內容不同', same: '已經有，內容相同' };
+    const list = (title, rows, detail) => (rows.length ? el('section', '', el('h2', 'mn-section-heading', `${title}　${rows.length}`),
+      ...rows.map(({ item, state }) => el('div', `mk-in is-${state}`, el('strong', '', item.name), el('span', 'mn-muted', detail(item)), el('span', 'mk-tag', label[state])))) : null);
+    const feedback = status([count('diff') && '內容不同的，可以保留目前的，或換成備份裡的。', data.skipped && `有 ${data.skipped} 筆資料壞了，已略過。`, !count('new') && !count('diff') && '這些都已經有了，不用再匯入。'].filter(Boolean).join(' '));
+    const run = overwrite => {
+      const error = importAll(data, overwrite);
+      if (error) { feedback.textContent = error; return; }
+      const n = L => L.filter(q => q.state === 'new' || (overwrite && q.state === 'diff')).length;
+      showSaved(n(players) || !n(teams) ? 'players' : 'teams', `已匯入 ${n(players)} 位球員、${n(teams)} 支球隊。`);
+    };
+    const kinds = { b: '打者', p: '投手', t: '二刀流' };
+    screen('import', '匯入備份', el('div', 'mk-two mk-backup',
+      list('球員', players, p => `#${p.num}　${kinds[p.kind]}　${clubs.find(t => t.id === p.team)?.name ?? '自由球員'}`),
+      list('球隊', teams, t => `${t.abbr}　${t.pids.length} 人`)),
+    el('div', 'mn-footer-row', feedback, el('div', 'mk-foot',
+      count('diff') ? button('全部用備份的', () => run(true), { className: count('new') ? '' : 'mn-primary' }) : null,
+      count('new') ? button(count('diff') ? '只加新的' : '全部加入', () => run(false), { className: 'mn-primary' }) : null)), () => showBackup(), '取消');
+  }
+
+  // 球員和球隊要一起成功：其中一個寫不進去就全部還原
+  function importAll(data, overwrite) {
+    const keys = [mine.mineKey, storageKey];
+    let before;
+    try {
+      before = keys.map(key => localStorage.getItem(key));
+      // 目前的清單壞到讀不出來時，用畫面上的清單接著合併，才能靠備份救回來
+      const now = (fn, fallback) => { try { return fn(); } catch { return fallback; } };
+      const nextPlayers = backup.merge(now(mine.read, created), data.players, overwrite), nextTeams = backup.merge(now(readSaved, saved), data.teams, overwrite);
+      mine.write(nextPlayers);
+      localStorage.setItem(storageKey, JSON.stringify(nextTeams));
+      created = nextPlayers; saved = nextTeams; createdError = storageError = '';
+      for (const { id } of data.players) forget(id);
+      rebuild();
+      return '';
+    } catch {
+      try { before?.forEach((value, i) => (value == null ? localStorage.removeItem(keys[i]) : localStorage.setItem(keys[i], value))); } catch { /* 原本就不能寫入 */ }
+      return '無法寫入本機儲存空間，沒有匯入任何資料。';
+    }
   }
 
   // 寫入前先讀最新清單，避免蓋掉另一個分頁剛存的球員。成功時回傳空字串
@@ -864,7 +954,7 @@ export function createMenus(rootEl, { teams = [], themes = [], onStart, playSoun
         el('p', 'mn-help-note', '三振、安打、美技與得分都會累積氣勢。可在暫停選單關閉。')),
       group('特殊能力大亂鬥', el('ul', '', instruction(['空白鍵'], '跳出詢問時發動技能，也可以直接點'), instruction(['S'], '這次先不用，或等時間到'), instruction(['對決'], '打者和守備都放招時比力量，輸的招式無效'), instruction(['冷卻'], '用過的招要隔幾球才能再用'), instruction(['專屬'], '球員自己的技能，能力越高越強、冷卻越短'), instruction(['領域'], '整座球場變樣，影響接下來 4 位打者'), instruction(['魔法'], '戴巫師帽的魔法系球員專用，效果會持續好幾位打者')), button('看全部 45 招', () => showSkills(), { className: 'mn-quiet' })),
       Object.assign(group('手機', el('ul', '', instruction(['滑動'], '在畫面任何地方滑動來瞄準'), instruction(['點一下'], '點好球帶附近，準星直接移過去；集氣時點哪裡都算按下'), instruction(['右下按鈕'], '揮棒、投球、飛撲'), instruction(['放開就揮'], '在設定的「手機揮棒」開啟，單手就能打'), instruction(['左側滑動'], '手動守備時移動野手'))), { className: 'mn-help-group mn-help-phone' }),
-      group('自製球員與球隊', el('ul', '', instruction(['球員'], '能力、球種、長相、招式都能調，可加入任何球隊'), instruction(['二刀流'], '投球的比賽由他兼任指定打擊'), instruction(['球隊'], '自己取名選色，挑 25 人；空位可一鍵補滿'), instruction(['存檔'], '只存在這台裝置，清除瀏覽資料會一起消失'))),
+      group('自製球員與球隊', el('ul', '', instruction(['球員'], '能力、球種、長相、招式都能調，可加入任何球隊'), instruction(['二刀流'], '投球的比賽由他兼任指定打擊'), instruction(['球隊'], '自己取名選色，挑 25 人；空位可一鍵補滿'), instruction(['存檔'], '只存在這台裝置，清除瀏覽資料會一起消失'), instruction(['備份'], '存成檔案，換裝置或傳給朋友都能匯入'))),
       group('球威', el('ul', '', instruction(['S', 'A', 'B', 'C', 'D'], '球種旁的等級。越高越難咬中，打到也飛不遠'), instruction(['體力'], '投手累了球威會下降'))),
       group('裁判與重播判決', el('ul', '', instruction(['空白鍵'], '壘上判決很接近時提出挑戰，看慢動作重播'), instruction(['S'], '接受判決'), instruction(['2 次'], '每隊每場的挑戰次數，改判成功不扣'))),
       group('天氣', el('ul', '', instruction(['風'], '右上角箭頭是風向，順風球飛得遠，逆風會被吹回來'), instruction(['雨', '雪'], '滾地球變慢、彈跳變低'), instruction(['室內'], '城市巨蛋與星光巨蛋不受天氣影響'))),
